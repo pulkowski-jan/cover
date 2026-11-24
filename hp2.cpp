@@ -104,8 +104,8 @@ int main() {
 
     DMatrix Cd(2, 2);
     Cd[0][0] = Cd[0][1] = 1.0;
-    double v1 = vectorsReal[0][1] / vectorsReal[0][0];
-    double v2 = vectorsReal[1][1] / vectorsReal[0][0];
+    double v1 = vectorsReal[1][0] / vectorsReal[0][0];
+    double v2 = vectorsReal[1][1] / vectorsReal[0][1];
     Cd[1][0] = v2;
     Cd[1][1] = v1;
     IMatrix C(2, 2);
@@ -117,10 +117,10 @@ int main() {
     auto detC = interval(Cd[1][1] - Cd[1][0]);
     IMatrix Ci(2, 2);
     Ci[0][0] = C[1][1] / detC;
-    Ci[0][1] = 1 / detC;
-    Ci[1][0] = C[1][0] / detC;
+    Ci[0][1] = -1 / detC;
+    Ci[1][0] = -C[1][0] / detC;
     Ci[1][1] = 1 / detC;
-    const interval r = interval(1) / 100000000000;
+    const interval r = interval(1) / 100000000;
 
     IVector B(2);
     B[0] = B[1] = interval(-1, 1);
@@ -151,14 +151,22 @@ int main() {
     const IVector imageRight = g0 + D * right;
     const IVector imageBox = g0 + D * B;
 
-    const bool exitLeft = imageLeft[0].rightBound() < -1.;
-    const bool exitRight = imageRight[0].leftBound() > 1.;
+    const bool exit = (imageLeft[0].rightBound() < -1. && imageRight[0].leftBound() > 1.) || (
+                          imageLeft[0].leftBound() > 1. && imageRight[0].rightBound() < -1.);
     const bool entryAvoided = imageBox[1].leftBound() > -1. && imageBox[1].rightBound() < 1.;
-    const bool covering = exitLeft && exitRight && entryAvoided;
-    std::cout << covering << std::endl;
-    /*if (covering) */{
-        std::cout << "left: " << imageLeft << std::endl;
-        std::cout << "right: " << imageRight << std::endl;
-        std::cout << "box: " << imageBox << std::endl;
-    }
+    const bool covering = exit && entryAvoided;
+    std::cout << "left: " << imageLeft << std::endl;
+    std::cout << "right: " << imageRight << std::endl;
+    std::cout << "box: " << imageBox << std::endl;
+    std::cout << "Self-covering: " << (covering ? "satisfied" : "unsatisfied") << std::endl;
+    IMatrix M(2, 2);
+    M[0][0] = sqr(D[0][0]) - sqr(D[1][0]) - 1;
+    M[0][1] = D[0][0] * D[0][1] - D[1][0] * D[1][1];
+    M[1][0] = M[0][1];
+    M[1][1] = sqr(D[0][1]) - sqr(D[1][1]) + 1;
+    const interval epsilon = interval(1) / 2;
+    const interval firstMinor = M[0][0] - epsilon;
+    const interval secondMinor = firstMinor * (M[1][1] - epsilon) - sqr(M[0][1]);
+    const bool cones = firstMinor.leftBound() > 0. && secondMinor.leftBound() > 0.;
+    std::cout << "Cone condition: " << (cones ? "satisfied" : "unsatisfied") << std::endl;
 }

@@ -104,8 +104,8 @@ int main() {
 
     DMatrix Cd(2, 2);
     Cd[0][0] = Cd[0][1] = 1.0;
-    double v1 = vectorsReal[1][0] / vectorsReal[0][0];
-    double v2 = vectorsReal[1][1] / vectorsReal[0][1];
+    const double v1 = vectorsReal[1][0] / vectorsReal[0][0];
+    const double v2 = vectorsReal[1][1] / vectorsReal[0][1];
     Cd[1][0] = v2;
     Cd[1][1] = v1;
     IMatrix C(2, 2);
@@ -117,9 +117,9 @@ int main() {
     auto detC = interval(Cd[1][1] - Cd[1][0]);
     IMatrix Ci(2, 2);
     Ci[0][0] = C[1][1] / detC;
-    Ci[0][1] = -1 / detC;
+    Ci[0][1] = C[0][1] / detC;
     Ci[1][0] = -C[1][0] / detC;
-    Ci[1][1] = 1 / detC;
+    Ci[1][1] = C[0][0] / detC;
     const interval r = interval(1) / 100000000;
 
     IVector B(2);

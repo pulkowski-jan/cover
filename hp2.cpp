@@ -1,3 +1,4 @@
+#include <cmath>
 #include <iostream>
 #include "capd/capdlib.h"
 #include "capd/matrixAlgorithms/capd2alglib.h"
@@ -78,6 +79,9 @@ int main() {
             return 2;
         }
     }
+    c[0] = interval(c[0].mid());
+    c[1] = interval(c[1].mid());
+    std::cout << "c = " << c << std::endl;
 
     DMatrix A(2, 2);
     for (int i = 0; i < 2; ++i) {
@@ -88,7 +92,7 @@ int main() {
     DVector eigenReal(2), eigenImag(2);
     DMatrix vectorsReal(2, 2), vectorsImag(2, 2);
 
-    computeEigenvaluesAndEigenvectors(A, eigenReal, eigenImag, vectorsReal, vectorsImag);
+    alglib::computeEigenvaluesAndEigenvectors(A, eigenReal, eigenImag, vectorsReal, vectorsImag);
 
     if (eigenImag[0] != 0.0 || eigenImag[1] != 0.0) {
         return 3;
@@ -101,23 +105,20 @@ int main() {
         }
     }
 
-
-    DMatrix Cd(2, 2);
-    Cd[0][0] = Cd[0][1] = 1.0;
-    const double v1 = vectorsReal[1][0] / vectorsReal[0][0];
-    const double v2 = vectorsReal[1][1] / vectorsReal[0][1];
-    Cd[1][0] = v2;
-    Cd[1][1] = v1;
     IMatrix C(2, 2);
-    for (int i = 0; i < 2; ++i) {
-        for (int j = 0; j < 2; ++j) {
-            C[i][j] = interval(Cd[i][j]);
-        }
+    C[0][0] = C[0][1] = 1;
+    if (std::abs(eigenReal[0]) > std::abs(eigenReal[1])) {
+        C[1][0] = interval(vectorsReal[1][0]) / interval(vectorsReal[0][0]);
+        C[1][1] = interval(vectorsReal[1][1]) / interval(vectorsReal[0][1]);
+    } else {
+        C[1][1] = interval(vectorsReal[1][0]) / interval(vectorsReal[0][0]);
+        C[1][0] = interval(vectorsReal[1][1]) / interval(vectorsReal[0][1]);
     }
-    auto detC = interval(Cd[1][1] - Cd[1][0]);
+    std::cout << "C = " << C << std::endl;
+    const auto detC = C[0][0] * C[1][1] - C[0][1] * C[1][0];
     IMatrix Ci(2, 2);
     Ci[0][0] = C[1][1] / detC;
-    Ci[0][1] = C[0][1] / detC;
+    Ci[0][1] = -C[0][1] / detC;
     Ci[1][0] = -C[1][0] / detC;
     Ci[1][1] = C[0][0] / detC;
     const interval r = interval(1) / 100000000;

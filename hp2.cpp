@@ -29,6 +29,9 @@ IVector pi_xy(const IVector& x) {
 DMatrix runNewtonsMethod(DVector& start, DOdeSolver& solver, DCoordinateSection& section, double tolerance);
 void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eigenvectors);
 IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors);
+bool checkCoveringRelation(const IVector &centerCoordinates,
+                           const IMatrix &derivativeCoordinatesBound);
+bool checkUniformConeCondition(const IMatrix &derivativeCoordinatesBound, interval coeffitient);
 
 int main() {
   std::cin.tie(0);
@@ -57,7 +60,7 @@ int main() {
     A = runNewtonsMethod(dc, dSolver, dSection, 1e-10);
   }
 
-  IVector c(dc);
+  IVector center(dc);
 
   DVector eigenvalues(2);
   DMatrix eigenvectors(2, 2);
@@ -65,59 +68,33 @@ int main() {
   IMatrix C = coordinateMatrix(eigenvalues, eigenvectors);
   IMatrix Ci = matrixAlgorithms::gaussInverseMatrix(C);
 
-  std::cout << "c = " << c << std::endl;
+  std::cout << "c = " << center << std::endl;
   std::cout << "C = " << C << std::endl;
 
   const auto r = interval(1) / 100000000;
 
-  IVector B {interval(-1, 1), interval(-1, 1)};
-  const IVector X = c + C * (r * B);
-  C0HOTripletonSet centerSet(onSection(c));
+  IVector coordinatesBox {interval(-1, 1), interval(-1, 1)};
+  const IVector hSetSupportProjection = center + C * (r * coordinatesBox);
+  C0HOTripletonSet centerSet(onSection(center));
   interval centerTime;
-  const IVector Pc = pm(centerSet, centerTime);
-  const IVector g0 = (interval(1) / r) * (Ci * (pi_xy(Pc) - c));
-  C1HORect2Set set(onSection(X));
+  const IVector centerReturn = pm(centerSet, centerTime);
+  const IVector centerCoordinates = (interval(1) / r) * (Ci * (pi_xy(centerReturn) - center));
+  C1HORect2Set hSetSupport(onSection(hSetSupportProjection));
   interval returnTime;
   IMatrix flowDerivative(3, 3);
-  const IVector PX = pm(set, flowDerivative, returnTime);
+  const IVector PX = pm(hSetSupport, flowDerivative, returnTime);
   IMatrix fullDP = pm.computeDP(PX, flowDerivative, returnTime);
-  IMatrix DP(2, 2);
+  IMatrix derivativeBound(2, 2);
   for (int i = 0; i < 2; ++i) {
     for (int j = 0; j < 2; ++j) {
-      DP[i][j] = fullDP[i][j];
+      derivativeBound[i][j] = fullDP[i][j];
     }
   }
-  const IMatrix D = Ci * DP * C;
-  IVector left(2), right(2);
-  left[0] = interval(-1);
-  left[1] = interval(-1, 1);
-  right[0] = interval(1);
-  right[1] = interval(-1, 1);
-  const IVector imageLeft = g0 + D * left;
-  const IVector imageRight = g0 + D * right;
-  const IVector imageBox = g0 + D * B;
-
-  const bool exit =
-      (imageLeft[0].rightBound() < -1. && imageRight[0].leftBound() > 1.) ||
-      (imageLeft[0].leftBound() > 1. && imageRight[0].rightBound() < -1.);
-  const bool entryAvoided =
-      imageBox[1].leftBound() > -1. && imageBox[1].rightBound() < 1.;
-  const bool covering = exit && entryAvoided;
-  std::cout << "left: " << imageLeft << std::endl;
-  std::cout << "right: " << imageRight << std::endl;
-  std::cout << "box: " << imageBox << std::endl;
+  const IMatrix derivativeCoordinatesBound = Ci * derivativeBound * C;
+  bool covering = checkCoveringRelation(centerCoordinates, derivativeCoordinatesBound);
   std::cout << "Self-covering: " << (covering ? "satisfied" : "unsatisfied")
             << std::endl;
-  IMatrix M(2, 2);
-  M[0][0] = sqr(D[0][0]) - sqr(D[1][0]) - 1;
-  M[0][1] = D[0][0] * D[0][1] - D[1][0] * D[1][1];
-  M[1][0] = M[0][1];
-  M[1][1] = sqr(D[0][1]) - sqr(D[1][1]) + 1;
-  const interval epsilon = interval(1) / 2;
-  const interval firstMinor = M[0][0] - epsilon;
-  const interval secondMinor = firstMinor * (M[1][1] - epsilon) - sqr(M[0][1]);
-  const bool cones =
-      firstMinor.leftBound() > 0. && secondMinor.leftBound() > 0.;
+  const bool cones = checkUniformConeCondition(derivativeCoordinatesBound, interval(1) / 2);
   std::cout << "Cone condition: " << (cones ? "satisfied" : "unsatisfied")
             << std::endl;
 }
@@ -166,6 +143,42 @@ DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& se
         pt[1] = pt[1] - delta[1];
     }
     throw std::logic_error("Newtons method did not find the stationary point");
+}
+
+bool checkCoveringRelation(const IVector &centerCoordinates,
+                           const IMatrix &derivativeCoordinatesBound) {
+    const IVector left {interval(-1), interval(-1, 1)};
+    const IVector right{interval(1), interval(-1, 1)};
+    const IVector box {interval(-1, 1), interval(-1, 1)};
+    const IVector imageLeft = centerCoordinates + derivativeCoordinatesBound * left;
+    const IVector imageRight = centerCoordinates + derivativeCoordinatesBound * right;
+    const IVector imageBox = centerCoordinates + derivativeCoordinatesBound * box;
+
+    const bool exitOutside =
+        (imageLeft[0].rightBound() < -1. && imageRight[0].leftBound() > 1.) ||
+        (imageLeft[0].leftBound() > 1. && imageRight[0].rightBound() < -1.);
+    const bool entryAvoided =
+        imageBox[1].leftBound() > -1. && imageBox[1].rightBound() < 1.;
+    std::cout << "left: " << imageLeft << std::endl;
+    std::cout << "right: " << imageRight << std::endl;
+    std::cout << "box: " << imageBox << std::endl;
+    return exitOutside && entryAvoided;
+}
+
+bool checkUniformConeCondition(const IMatrix &derivativeCoordinatesBound, interval coeffitient) {
+    IMatrix M(2, 2);
+    M[0][0] = sqr(derivativeCoordinatesBound[0][0]) -
+        sqr(derivativeCoordinatesBound[1][0]) - 1;
+    M[0][1] =
+        derivativeCoordinatesBound[0][0] * derivativeCoordinatesBound[0][1] -
+        derivativeCoordinatesBound[1][0] * derivativeCoordinatesBound[1][1];
+    M[1][0] = M[0][1];
+    M[1][1] = sqr(derivativeCoordinatesBound[0][1]) -
+        sqr(derivativeCoordinatesBound[1][1]) + 1;
+    const interval firstMinor = M[0][0] - coeffitient;
+    const interval secondMinor =
+        firstMinor * (M[1][1] - coeffitient) - sqr(M[0][1]);
+    return firstMinor.leftBound() > 0. && secondMinor.leftBound() > 0.;
 }
 
 IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors) {

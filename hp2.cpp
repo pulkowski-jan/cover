@@ -33,21 +33,7 @@ bool checkCoveringRelation(const IVector &centerCoordinates,
                            const IMatrix &derivativeCoordinatesBound);
 bool checkUniformConeCondition(const IMatrix &derivativeCoordinatesBound, interval coeffitient);
 
-int main() {
-  std::cin.tie(0);
-  std::cout << std::setprecision(10);
-  std::string formula = "var:x,y,z;fun:"
-                        "x*(1-x)-5*x*y/(1+3*x),"
-                        "5*x*y/(1+3*x)-y*z/(10*(1+2*y))-2*y/5,"
-                        "y*z/(10*(1+2*y))-z/100;";
-  IMap vf(formula);
-  IOdeSolver solver(vf, 30);
-  solver.setAbsoluteTolerance(1e-14);
-  solver.setRelativeTolerance(1e-14);
-  solver.setMaxStep(interval(1) / 4);
-  ICoordinateSection section(3, 2, interval(9));
-  IPoincareMap pm(solver, section, poincare::PlusMinus);
-  DVector dc{0.965, 0.027};
+void checkPeriodicOrbit(std::string &formula, IPoincareMap &pm, DVector &dc) {
   DMatrix A(2, 2);
   // NEWTON
   {
@@ -73,12 +59,13 @@ int main() {
 
   const auto r = interval(1) / 100000000;
 
-  IVector coordinatesBox {interval(-1, 1), interval(-1, 1)};
+  IVector coordinatesBox{interval(-1, 1), interval(-1, 1)};
   const IVector hSetSupportProjection = center + C * (r * coordinatesBox);
   C0HOTripletonSet centerSet(onSection(center));
   interval centerTime;
   const IVector centerReturn = pm(centerSet, centerTime);
-  const IVector centerCoordinates = (interval(1) / r) * (Ci * (pi_xy(centerReturn) - center));
+  const IVector centerCoordinates =
+      (interval(1) / r) * (Ci * (pi_xy(centerReturn) - center));
   C1HORect2Set hSetSupport(onSection(hSetSupportProjection));
   interval returnTime;
   IMatrix flowDerivative(3, 3);
@@ -91,12 +78,34 @@ int main() {
     }
   }
   const IMatrix derivativeCoordinatesBound = Ci * derivativeBound * C;
-  bool covering = checkCoveringRelation(centerCoordinates, derivativeCoordinatesBound);
+  bool covering =
+      checkCoveringRelation(centerCoordinates, derivativeCoordinatesBound);
   std::cout << "Self-covering: " << (covering ? "satisfied" : "unsatisfied")
             << std::endl;
-  const bool cones = checkUniformConeCondition(derivativeCoordinatesBound, interval(1) / 2);
+  const bool cones =
+      checkUniformConeCondition(derivativeCoordinatesBound, interval(1.) / 2);
   std::cout << "Cone condition: " << (cones ? "satisfied" : "unsatisfied")
             << std::endl;
+}
+int main() {
+  std::cout << std::setprecision(10);
+  std::string formula = "var:x,y,z;fun:"
+                        "x*(1-x)-5*x*y/(1+3*x),"
+                        "5*x*y/(1+3*x)-y*z/(10*(1+2*y))-2*y/5,"
+                        "y*z/(10*(1+2*y))-z/100;";
+  IMap vf(formula);
+  IOdeSolver solver(vf, 30);
+  solver.setAbsoluteTolerance(1e-14);
+  solver.setRelativeTolerance(1e-14);
+  solver.setMaxStep(interval(1) / 4);
+  ICoordinateSection section(3, 2, interval(9));
+  IPoincareMap pm(solver, section, poincare::PlusMinus);
+  DVector dc1{0.965, 0.027};
+  checkPeriodicOrbit(formula, pm, dc1);
+  DVector dc2{0.973, 0.022};
+  checkPeriodicOrbit(formula, pm, dc2);
+  DVector dc3{0.977, 0.017};
+  checkPeriodicOrbit(formula, pm, dc3);
 }
 
 DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section, double tolerance) {

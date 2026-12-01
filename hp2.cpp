@@ -1,39 +1,54 @@
-#include <capd/map/lib.h>
-#include <capd/vectalg/lib.h>
 #include <cmath>
 #include <iostream>
 #include <iomanip>
 #include <stdexcept>
 #include "capd/capdlib.h"
-#include "capd/matrixAlgorithms/capd2alglib.h"
-#include "capd/matrixAlgorithms/floatMatrixAlgorithms.h"
 
 using namespace capd;
 
-IVector onSection(const IVector& u) {
-    IVector x(3);
-    x[0] = u[0];
-    x[1] = u[1];
-    x[2] = interval(9);
-    return x;
-}
+const auto r = interval(1) / 10000000;
 
-IVector pi_xy(const IVector& x) {
-    // Project a 3D return enclosure to the two free coordinates of z=9.
-    IVector u(2);
-    u[0] = x[0];
-    u[1] = x[1];
-    return u;
-}
-
+IVector onSection(const IVector& u);
+IVector pi_xy(const IVector& x);
 DMatrix runNewtonsMethod(DVector& start, DOdeSolver& solver, DCoordinateSection& section, double tolerance);
 void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eigenvectors);
 IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors);
-bool checkCoveringRelation(const IVector &centerCoordinates,
+IVector checkCoveringRelation(const IVector &centerCoordinates,
                            const IMatrix &derivativeCoordinatesBound);
-bool checkUniformConeCondition(const IMatrix &derivativeCoordinatesBound, interval coeffitient);
+void checkUniformConeCondition(const IMatrix &derivativeCoordinatesBound, interval coeffitient);
+IVector checkPeriodicOrbit(std::string &formula, IPoincareMap &pm, DVector &dc, IMatrix& C);
 
-void checkPeriodicOrbit(std::string &formula, IPoincareMap &pm, DVector &dc) {
+int main() {
+  std::cout << std::setprecision(10);
+  std::string formula = "var:x,y,z;fun:"
+                        "x*(1-x)-5*x*y/(1+3*x),"
+                        "5*x*y/(1+3*x)-y*z/(10*(1+2*y))-2*y/5,"
+                        "y*z/(10*(1+2*y))-z/100;";
+  IMap vf(formula);
+  IOdeSolver solver(vf, 30);
+  solver.setAbsoluteTolerance(1e-14);
+  solver.setRelativeTolerance(1e-14);
+  solver.setMaxStep(interval(1) / 4);
+  ICoordinateSection section(3, 2, interval(9));
+  IPoincareMap pm(solver, section, poincare::PlusMinus);
+  DVector dc1{0.965, 0.027};
+  IMatrix C1(2, 2);
+  auto image1 = checkPeriodicOrbit(formula, pm, dc1, C1);
+  IVector c1 {dc1[0], dc1[1]};
+  DVector dc2{0.973, 0.022};
+  IMatrix C2(2, 2);
+  auto image2 = checkPeriodicOrbit(formula, pm, dc2, C2);
+  IVector c2 {dc2[0], dc2[1]};
+  DVector dc3{0.977, 0.017};
+  IMatrix C3(2, 2);
+  auto image3 = checkPeriodicOrbit(formula, pm, dc3, C3);
+  IVector c3 {dc3[0], dc3[1]};
+  std::cout << "1: " << C1 * r * image1 + c1 << std::endl;
+  std::cout << "2: " << C2 * r * image2 + c2 << std::endl;
+  std::cout << "3: " << C3 * r * image3 + c3 << std::endl;
+}
+
+IVector checkPeriodicOrbit(std::string &formula, IPoincareMap &pm, DVector &dc, IMatrix& C) {
   DMatrix A(2, 2);
   // NEWTON
   {
@@ -51,15 +66,13 @@ void checkPeriodicOrbit(std::string &formula, IPoincareMap &pm, DVector &dc) {
   DVector eigenvalues(2);
   DMatrix eigenvectors(2, 2);
   realEigensystem(A, eigenvalues, eigenvectors);
-  IMatrix C = coordinateMatrix(eigenvalues, eigenvectors);
+  C = coordinateMatrix(eigenvalues, eigenvectors);
   IMatrix Ci = matrixAlgorithms::gaussInverseMatrix(C);
 
   std::cout << "c = " << center << std::endl;
   std::cout << "C = " << C << std::endl;
 
-  const auto r = interval(1) / 100000000;
-
-  IVector coordinatesBox{interval(-1, 1), interval(-1, 1)};
+  const IVector coordinatesBox {interval (-1, 1), interval(-1, 1)};
   const IVector hSetSupportProjection = center + C * (r * coordinatesBox);
   C0HOTripletonSet centerSet(onSection(center));
   interval centerTime;
@@ -78,34 +91,10 @@ void checkPeriodicOrbit(std::string &formula, IPoincareMap &pm, DVector &dc) {
     }
   }
   const IMatrix derivativeCoordinatesBound = Ci * derivativeBound * C;
-  bool covering =
+  const IVector boxImage =
       checkCoveringRelation(centerCoordinates, derivativeCoordinatesBound);
-  std::cout << "Self-covering: " << (covering ? "satisfied" : "unsatisfied")
-            << std::endl;
-  const bool cones =
-      checkUniformConeCondition(derivativeCoordinatesBound, interval(1.) / 2);
-  std::cout << "Cone condition: " << (cones ? "satisfied" : "unsatisfied")
-            << std::endl;
-}
-int main() {
-  std::cout << std::setprecision(10);
-  std::string formula = "var:x,y,z;fun:"
-                        "x*(1-x)-5*x*y/(1+3*x),"
-                        "5*x*y/(1+3*x)-y*z/(10*(1+2*y))-2*y/5,"
-                        "y*z/(10*(1+2*y))-z/100;";
-  IMap vf(formula);
-  IOdeSolver solver(vf, 30);
-  solver.setAbsoluteTolerance(1e-14);
-  solver.setRelativeTolerance(1e-14);
-  solver.setMaxStep(interval(1) / 4);
-  ICoordinateSection section(3, 2, interval(9));
-  IPoincareMap pm(solver, section, poincare::PlusMinus);
-  DVector dc1{0.965, 0.027};
-  checkPeriodicOrbit(formula, pm, dc1);
-  DVector dc2{0.973, 0.022};
-  checkPeriodicOrbit(formula, pm, dc2);
-  DVector dc3{0.977, 0.017};
-  checkPeriodicOrbit(formula, pm, dc3);
+  checkUniformConeCondition(derivativeCoordinatesBound, interval(1.) / 2);
+  return boxImage;
 }
 
 DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section, double tolerance) {
@@ -154,7 +143,7 @@ DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& se
     throw std::logic_error("Newtons method did not find the stationary point");
 }
 
-bool checkCoveringRelation(const IVector &centerCoordinates,
+IVector checkCoveringRelation(const IVector &centerCoordinates,
                            const IMatrix &derivativeCoordinatesBound) {
     const IVector left {interval(-1), interval(-1, 1)};
     const IVector right{interval(1), interval(-1, 1)};
@@ -171,10 +160,13 @@ bool checkCoveringRelation(const IVector &centerCoordinates,
     std::cout << "left: " << imageLeft << std::endl;
     std::cout << "right: " << imageRight << std::endl;
     std::cout << "box: " << imageBox << std::endl;
-    return exitOutside && entryAvoided;
+    if (!exitOutside || !entryAvoided) {
+        throw std::logic_error("Self-covering unsatisfied");
+    }
+    return imageBox;
 }
 
-bool checkUniformConeCondition(const IMatrix &derivativeCoordinatesBound, interval coeffitient) {
+void checkUniformConeCondition(const IMatrix &derivativeCoordinatesBound, interval coeffitient) {
     IMatrix M(2, 2);
     M[0][0] = sqr(derivativeCoordinatesBound[0][0]) -
         sqr(derivativeCoordinatesBound[1][0]) - 1;
@@ -187,7 +179,9 @@ bool checkUniformConeCondition(const IMatrix &derivativeCoordinatesBound, interv
     const interval firstMinor = M[0][0] - coeffitient;
     const interval secondMinor =
         firstMinor * (M[1][1] - coeffitient) - sqr(M[0][1]);
-    return firstMinor.leftBound() > 0. && secondMinor.leftBound() > 0.;
+    if (firstMinor.leftBound() <= 0. || secondMinor.leftBound() <= 0.) {
+        throw std::logic_error("Cone condition unsatisfied");
+    }
 }
 
 IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors) {
@@ -222,4 +216,19 @@ void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eigenvecto
     }
     eigenvalues = eigenReal;
     eigenvectors = vectorsReal;
+}
+
+IVector onSection(const IVector& u) {
+    IVector x(3);
+    x[0] = u[0];
+    x[1] = u[1];
+    x[2] = interval(9);
+    return x;
+}
+
+IVector pi_xy(const IVector& x) {
+    IVector u(2);
+    u[0] = x[0];
+    u[1] = x[1];
+    return u;
 }

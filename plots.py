@@ -2,30 +2,41 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
 if __name__ == '__main__':
-    (xmin, xmax), (ymin, ymax)  = [
-        [-3.620260391, 3.620295672],
-        [-0.009964853989, 0.00996485613],
-    ]
+    (xmin1, xmax1), (ymin1, ymax1) = [[0.9647533476, 0.9647540998],[0.02681174296, 0.02681230511]]
+    (xmin2, xmax2), (ymin2, ymax2) = [[0.9724564573, 0.9724576221],[0.02091009786, 0.02091094238]]
+    (xmin3, xmax3), (ymin3, ymax3) = [[0.9769076512, 0.976908155],[0.01750914063, 0.01750950078]]
 
-    fig, ax = plt.subplots(figsize=(10, 4))
-    ax.add_patch(Rectangle(
-        (xmin, ymin),
-        xmax - xmin,
-        ymax - ymin,
-        facecolor='none',
-        edgecolor='tab:red',
-    ))
+    fig, ax = plt.subplots(figsize=(8, 8))
 
-    ax.add_patch(Rectangle(
-        (-1, -1),
-        2,
-        2,
-        facecolor='none',
-        edgecolor='tab:pink',
-    ))
+    for xmin, xmax, ymin, ymax, color in [
+            (xmin1, xmax1, ymin1, ymax1, "tab:red"),
+            (xmin2, xmax2, ymin2, ymax2, "tab:green"),
+            (xmin3, xmax3, ymin3, ymax3, "tab:blue"),
+    ]:
+        width = xmax - xmin
+        height = ymax - ymin
+        scale = max(width, height)
+        w, h = width / scale, height / scale
 
-    ax.set_xlim(-4, 4)
-    ax.set_ylim(-4, 4)
+        marker = [
+            (-w / 2, -h / 2),
+            ( w / 2, -h / 2),
+            ( w / 2,  h / 2),
+            (-w / 2,  h / 2),
+            (-w / 2, -h / 2),
+        ]
+
+        ax.scatter(
+            (xmin + xmax) / 2,
+            (ymin + ymax) / 2,
+            marker=marker,
+            s=200,
+            color=color,
+            linewidths=0,
+        )
+
+    ax.set_xlim(0.964, 0.978)
+    ax.set_ylim(0.017, 0.031)
 
     ax.set_xlabel('x')
     ax.set_ylabel('y')

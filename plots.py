@@ -2,9 +2,9 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
 if __name__ == '__main__':
-    (xmin1, xmax1), (ymin1, ymax1) = [[0.9647533476, 0.9647540998],[0.02681174296, 0.02681230511]]
-    (xmin2, xmax2), (ymin2, ymax2) = [[0.9724564573, 0.9724576221],[0.02091009786, 0.02091094238]]
-    (xmin3, xmax3), (ymin3, ymax3) = [[0.9769076512, 0.976908155],[0.01750914063, 0.01750950078]]
+    (xmin1, xmax1), (ymin1, ymax1) = [[0.9639146615, 0.9655927485],[0.02658356119, 0.02704049726]]
+    (xmin2, xmax2), (ymin2, ymax2) = [[0.9724384428, 0.9724756369],[0.02090122921, 0.02091981086]]
+    (xmin3, xmax3), (ymin3, ymax3) = [[0.9768633507, 0.9769524506],[0.01749561316, 0.01752302975]]
 
     fig, ax = plt.subplots(figsize=(8, 8))
 
@@ -13,35 +13,17 @@ if __name__ == '__main__':
             (xmin2, xmax2, ymin2, ymax2, "tab:green"),
             (xmin3, xmax3, ymin3, ymax3, "tab:blue"),
     ]:
-        width = xmax - xmin
-        height = ymax - ymin
-        scale = max(width, height)
-        w, h = width / scale, height / scale
+        ax.add_patch(Rectangle((xmin, ymin), xmax - xmin, ymax - ymin,
+                               edgecolor = color,
+                               facecolor = color))
 
-        marker = [
-            (-w / 2, -h / 2),
-            ( w / 2, -h / 2),
-            ( w / 2,  h / 2),
-            (-w / 2,  h / 2),
-            (-w / 2, -h / 2),
-        ]
-
-        ax.scatter(
-            (xmin + xmax) / 2,
-            (ymin + ymax) / 2,
-            marker=marker,
-            s=200,
-            color=color,
-            linewidths=0,
-        )
-
-    ax.set_xlim(0.964, 0.978)
+    ax.set_xlim(0.963, 0.977)
     ax.set_ylim(0.017, 0.031)
 
     ax.set_xlabel('x')
     ax.set_ylabel('y')
     ax.ticklabel_format(axis='both', style='plain')
-    ax.grid(True, alpha=0.3)
+    ax.grid(True, alpha=0.5)
 
     fig.tight_layout()
     # fig.savefig('interval_set.pdf', bbox_inches='tight')

@@ -7,6 +7,12 @@
 
 using namespace capd;
 
+const IVector COORDINATES_BOX{interval(-1, 1), interval(-1, 1)};
+
+const IVector LEFT_UNSTABLE_BOUNDARY{interval(-1), interval(-1, 1)};
+
+const IVector RIGHT_UNSTABLE_BOUNDARY{interval(1), interval(-1, 1)};
+
 struct CoordinatesBoxSetBuilder;
 
 class CoordinatesBoxSet {
@@ -33,7 +39,7 @@ class CoordinatesBoxSet {
 public:
     CoordinatesBoxSet(
         const IMatrix& homeomorphismMatrix,
-        const IVector& centerCoordinates,
+        const IVector& center,
         const IVector& supportBox,
         const IVector& leftUnstableBoundary,
         const IVector& rightUnstableBoundary,
@@ -76,9 +82,10 @@ public:
 
     CoordinatesBoxSet transform(IPoincareMap& pm) const;
 
-    int covers(const CoordinatesBoxSet& set);
+    bool covers(const CoordinatesBoxSet& set);
 
-    bool checkCoveringRelation(IPoincareMap &pm, CoordinatesBoxSet coveredSet);
+    bool checkCoveringRelation(IPoincareMap& pm,
+                                            const CoordinatesBoxSet& coveredSet) const;
 
     CoordinatesBoxSetBuilder toBuilder() const;
 };

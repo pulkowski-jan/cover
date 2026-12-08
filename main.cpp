@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include "capd/capdlib.h"
 #include "hSet.h"
+#include "hSetBuilder.h"
 
 using namespace capd;
 
@@ -13,10 +14,12 @@ static IVector embedOnSection(const IVector& u);
 
 static IVector projectR2(const IVector& x);
 
-CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap &pm,
-                                     const CoordinatesBoxSet &hSet);
+static CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap& pm, const CoordinatesBoxSet& hSet);
 
-CoordinatesBoxSet buildHyperbolicSet(DOdeSolver &dSolver, DVector dc);
+static CoordinatesBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc);
+
+static CoordinatesBoxSet hyperbolizeToTheRight(const CoordinatesBoxSet& set);
+static CoordinatesBoxSet hyperbolizeToTheLeft(const CoordinatesBoxSet& set);
 
 int main() {
     std::cout << std::setprecision(10);
@@ -26,7 +29,7 @@ int main() {
     IOdeSolver solver(vf, 30);
     solver.setAbsoluteTolerance(1e-14);
     solver.setRelativeTolerance(1e-14);
-    solver.setMaxStep(interval(1) / 4);
+    solver.setMaxStep(interval(1) /4);
     DMap dvf(formula);
     DOdeSolver dSolver(dvf, 8);
     dSolver.setAbsoluteTolerance(1e-11);
@@ -34,16 +37,30 @@ int main() {
     dSolver.setMaxStep(0.25);
     ICoordinateSection section(3, 2, interval(9));
     IPoincareMap pm(solver, section, poincare::PlusMinus);
-    auto hSet1 = buildHyperbolicSet(dSolver, {0.965, 0.027});
-    auto hSet2 = buildHyperbolicSet(dSolver, {0.973, 0.022});
-    auto hSet3 = buildHyperbolicSet(dSolver, {0.977, 0.017});
+    const auto hSet1 = buildHyperbolicSet(dSolver, {0.965, 0.027});
+    const auto hSet2 = buildHyperbolicSet(dSolver, {0.973, 0.022});
+    const auto hSet3 = buildHyperbolicSet(dSolver, {0.977, 0.017});
     auto hSet1Image = checkPeriodicOrbit(pm, hSet1);
     auto hSet2Image = checkPeriodicOrbit(pm, hSet2);
     auto hSet3Image = checkPeriodicOrbit(pm, hSet3);
-    for (int i = 0; i < 100; ++i) {
-
-    }
     std::cout << "Self-coverings satisfied" << std::endl;
+    auto prevSet = hSet3;
+    auto image = prevSet.transform(pm);
+        std::cout << prevSet.translateFromCoordinates(prevSet.getSupportBox()) << std::endl;
+    for (int i = 0; i < 100; ++i) {
+        std::cout << i << "\n";
+        if (prevSet.checkCoveringRelation(pm, hSet1)) {
+            std::cout << "Covering 1 -> 2 verified using " + std::to_string(i) + " intermediate "
+                    "sets";
+        }
+        auto hSet = hyperbolizeToTheRight(image);
+        if (!prevSet.checkCoveringRelation(pm, hSet)) {
+            throw std::logic_error("Covering failed at iteration: " + std::to_string(i));
+        }
+        std::cout << hSet.translateFromCoordinates(hSet.getSupportBox()) << std::endl;
+        prevSet = hSet;
+        image = prevSet.transform(pm);
+    }
 }
 
 static DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section,
@@ -56,8 +73,55 @@ static IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigen
 static void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
                                       const interval& coefficient);
 
+CoordinatesBoxSet hyperbolizeToTheRight(const CoordinatesBoxSet& set) {
+    auto hSetBuilder = set.toBuilder();
+    const auto a = set.getRightUnstableBoundary()[0].leftBound();
+    const auto b = set.getSupportBox()[1].abs().rightBound();
+    if (!(a > 1.0) || !(b > 0.0)) {
+        throw std::invalid_argument(
+            "Expected " + std::to_string(a) + " > 1 and " + std::to_string(b) + " > 0");
+    }
+    const auto coefA = ((interval(a) - interval(1)) / interval(6)).leftBound();
+    const auto coefB = (interval(b) + interval(1)).rightBound();
+    for (int i = 0; i < 2; ++i) {
+        hSetBuilder.homeomorphismMatrix[i][0] *= coefA;
+        hSetBuilder.homeomorphismMatrix[i][1] *= coefB;
+    }
+    if (!(coefA > 0.0)) {
+        throw std::runtime_error("Horizontal radius is not positive");
+    }
+    hSetBuilder.center = set.translateFromCoordinates({1. + (a - 1.) * 0.5, 0.});
+    hSetBuilder.supportBox = COORDINATES_BOX;
+    hSetBuilder.leftUnstableBoundary = LEFT_UNSTABLE_BOUNDARY;
+    hSetBuilder.rightUnstableBoundary = RIGHT_UNSTABLE_BOUNDARY;
+    return hSetBuilder.build();
+}
 
-CoordinatesBoxSet buildHyperbolicSet(DOdeSolver &dSolver, DVector dc) {
+CoordinatesBoxSet hyperbolizeToTheLeft(const CoordinatesBoxSet& set) {
+    auto hSetBuilder = set.toBuilder();
+    const auto a = set.getLeftUnstableBoundary()[0].rightBound();
+    const auto b = set.getSupportBox()[1].abs().rightBound();
+    if (!(a < -1.0) || !(b > 0.0)) {
+        throw std::invalid_argument(
+            "Expected " + std::to_string(a) + " < -1 and " + std::to_string(b) + " > 0");
+    }
+    const auto coefA = ((interval(a).abs() - interval(1)) / interval(6)).leftBound();
+    const auto coefB = (interval(b) + interval(1)).rightBound();
+    for (int i = 0; i < 2; ++i) {
+        hSetBuilder.homeomorphismMatrix[i][0] *= coefA;
+        hSetBuilder.homeomorphismMatrix[i][1] *= coefB;
+    }
+    if (!(coefA > 0.0)) {
+        throw std::runtime_error("Horizontal radius is not positive");
+    }
+    hSetBuilder.center = set.translateFromCoordinates({-1. - (a + 1.) * 0.5, 0.});
+    hSetBuilder.supportBox = COORDINATES_BOX;
+    hSetBuilder.leftUnstableBoundary = LEFT_UNSTABLE_BOUNDARY;
+    hSetBuilder.rightUnstableBoundary = RIGHT_UNSTABLE_BOUNDARY;
+    return hSetBuilder.build();
+}
+
+CoordinatesBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc) {
     DMatrix A(2, 2);
     // NEWTON
     {
@@ -74,8 +138,7 @@ CoordinatesBoxSet buildHyperbolicSet(DOdeSolver &dSolver, DVector dc) {
     return {C, center, r, embedOnSection, projectR2};
 }
 
-CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap &pm,
-                                     const CoordinatesBoxSet &hSet) {
+CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap& pm, const CoordinatesBoxSet& hSet) {
     if (!hSet.isHyperbolic()) {
         throw std::logic_error("Given set is not an hSet.");
     }

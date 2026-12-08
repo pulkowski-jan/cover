@@ -1,9 +1,6 @@
 cmake_minimum_required(VERSION 4.0)
 project(SelfCovering LANGUAGES CXX)
 
-# Intended Ubuntu/WSL project directory: /home/dmin/CLionProjects/SelfCovering.
-# Source paths are relative to this file, so the project can be moved.
-# CACHE allows a profile or -Dcapd_DIR=... to override your CAPD location.
 set(capd_DIR "/usr/local/bin" CACHE PATH
     "Directory containing capd-config.cmake")
 
@@ -14,19 +11,22 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(SelfCovering
-  main.cpp
+  main.cpp hSet.cpp
 )
 
-# The imported target supplies the CAPD includes, interval backend, and library.
 target_link_libraries(SelfCovering PRIVATE capd::capd)
 
-# Use your Ubuntu/WSL GNU or Clang toolchain.
-# -frounding-math: respect changes of floating-point rounding direction.
-# -ffp-contract=off: do not fuse operations behind the interval code.
-# -fno-fast-math: disable unsafe algebraic floating-point transformations.
 target_compile_options(SelfCovering PRIVATE
-    -O3
-    -frounding-math
-    -ffp-contract=off
-    -fno-fast-math
+        -frounding-math
+        -ffp-contract=off
+        -fno-fast-math
+
+        #[[-g]]
+        -O3
+        #[[-fsanitize=address,undefined
+        -fno-omit-frame-pointer]]
 )
+#[[
+target_link_options(SelfCovering PRIVATE
+        -fsanitize=address,undefined
+)]]

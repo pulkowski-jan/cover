@@ -14,8 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(SelfCovering
-    #[[hastings_powell_covering_cones.cpp]]
-	hp2.cpp
+  main.cpp
 )
 
 # The imported target supplies the CAPD includes, interval backend, and library.

@@ -3,6 +3,7 @@
 #include <iomanip>
 #include <stdexcept>
 #include "capd/capdlib.h"
+#include "hSet.h"
 
 using namespace capd;
 
@@ -12,29 +13,10 @@ static IVector embedOnSection(const IVector& u);
 
 static IVector projectR2(const IVector& x);
 
-static DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section,
-                                double tolerance);
+CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap &pm,
+                                     const CoordinatesBoxSet &hSet);
 
-static void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eigenvectors);
-
-static IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors);
-
-static void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
-                                      const interval& coefficient);
-
-static std::vector<IVector> checkPeriodicOrbit(DOdeSolver& dSolver, IPoincareMap& pm, DVector& dc,
-                                               IMatrix& C);
-
-static void checkCoveringRelation(const IVector& imageLeft, const IVector& imageRight,
-                                  const IVector& imageBox);
-
-static IMatrix hSetMapReturn(IPoincareMap& pm, const IMatrix& C, const IMatrix& Ci,
-                             const IVector& centerCoordinates, const IVector& hSetSupport,
-                             IVector& imageLeft, IVector& imageRight, IVector& imageBox);
-
-static void hSetMapReturn(IPoincareMap& pm, const IMatrix& C, const IMatrix& Ci,
-                          const IVector& centerCoordinates, const IVector& hSetSupport,
-                          IVector& box);
+CoordinatesBoxSet buildHyperbolicSet(DOdeSolver &dSolver, DVector dc);
 
 int main() {
     std::cout << std::setprecision(10);
@@ -52,41 +34,30 @@ int main() {
     dSolver.setMaxStep(0.25);
     ICoordinateSection section(3, 2, interval(9));
     IPoincareMap pm(solver, section, poincare::PlusMinus);
-    DVector dc1{0.965, 0.027};
-    IMatrix C1(2, 2);
-    auto bc1 = checkPeriodicOrbit(dSolver, pm, dc1, C1);
-    IVector c1{dc1[0], dc1[1]};
-    const IMatrix Ci1 = matrixAlgorithms::gaussInverseMatrix(C1);
-    DVector dc2{0.973, 0.022};
-    IMatrix C2(2, 2);
-    auto bc2 = checkPeriodicOrbit(dSolver, pm, dc2, C2);
-    IVector c2{dc2[0], dc2[1]};
-    const IMatrix Ci2 = matrixAlgorithms::gaussInverseMatrix(C2);
-    DVector dc3{0.977, 0.017};
-    IMatrix C3(2, 2);
-    auto bc3 = checkPeriodicOrbit(dSolver, pm, dc3, C3);
-    IVector c3{dc3[0], dc3[1]};
-    const IMatrix Ci3 = matrixAlgorithms::gaussInverseMatrix(C3);
+    auto hSet1 = buildHyperbolicSet(dSolver, {0.965, 0.027});
+    auto hSet2 = buildHyperbolicSet(dSolver, {0.973, 0.022});
+    auto hSet3 = buildHyperbolicSet(dSolver, {0.977, 0.017});
+    auto hSet1Image = checkPeriodicOrbit(pm, hSet1);
+    auto hSet2Image = checkPeriodicOrbit(pm, hSet2);
+    auto hSet3Image = checkPeriodicOrbit(pm, hSet3);
+    for (int i = 0; i < 100; ++i) {
 
-    auto& box = bc1[0];
-    auto& cReturn = bc1[1];
-    auto& c= c1;
-    auto& C = C1;
-    auto& Ci = Ci1;
-    for (int i = 2; i < 10; ++i) {
-        std::cout << i - 1 << ": " << C * r * box + c << std::endl;
-        c = projectR2(cReturn);
-        C0HOTripletonSet centerSet(embedOnSection(c));
-        interval centerTime;
-        cReturn = pm(centerSet, centerTime);
-        const IVector centerCoordinates = (interval(1) / r) * (Ci * (projectR2(cReturn) - c));
-        const IVector hSetSupport = c + C * (r * box);
-        hSetMapReturn(pm, C, Ci, centerCoordinates, hSetSupport, box);
     }
+    std::cout << "Self-coverings satisfied" << std::endl;
 }
 
-std::vector<IVector> checkPeriodicOrbit(DOdeSolver& dSolver, IPoincareMap& pm, DVector& dc,
-                                        IMatrix& C) {
+static DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section,
+                                double tolerance);
+
+static void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eigenvectors);
+
+static IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors);
+
+static void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
+                                      const interval& coefficient);
+
+
+CoordinatesBoxSet buildHyperbolicSet(DOdeSolver &dSolver, DVector dc) {
     DMatrix A(2, 2);
     // NEWTON
     {
@@ -99,26 +70,23 @@ std::vector<IVector> checkPeriodicOrbit(DOdeSolver& dSolver, IPoincareMap& pm, D
     DVector eigenvalues(2);
     DMatrix eigenvectors(2, 2);
     realEigensystem(A, eigenvalues, eigenvectors);
-    C = coordinateMatrix(eigenvalues, eigenvectors);
-    const IMatrix Ci = matrixAlgorithms::gaussInverseMatrix(C);
+    IMatrix C = coordinateMatrix(eigenvalues, eigenvectors);
+    return {C, center, r, embedOnSection, projectR2};
+}
 
-    std::cout << "c = " << center << std::endl;
-    std::cout << "C = " << C << std::endl;
-
-    const IVector coordinatesBox{interval(-1, 1), interval(-1, 1)};
-    const IVector hSetSupport = center + C * (r * coordinatesBox);
-    C0HOTripletonSet centerSet(embedOnSection(center));
-    interval centerTime;
-    const IVector centerReturn = pm(centerSet, centerTime);
-    const IVector centerCoordinates = (interval(1) / r) * (Ci * (projectR2(centerReturn) - center));
-    IVector imageLeft{interval(-1), interval(-1, 1)};
-    IVector imageRight{interval(1), interval(-1, 1)};
-    IVector imageBox{interval(-1, 1), interval(-1, 1)};
-    const IMatrix derivativeCoordinatesBound = hSetMapReturn(
-        pm, C, Ci, centerCoordinates, hSetSupport, imageLeft, imageRight, imageBox);
-    checkCoveringRelation(imageLeft, imageRight, imageBox);
+CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap &pm,
+                                     const CoordinatesBoxSet &hSet) {
+    if (!hSet.isHyperbolic()) {
+        throw std::logic_error("Given set is not an hSet.");
+    }
+    IMatrix derivativeCoordinatesBound(2, 2);
+    auto hSetImage = hSet.transform(pm, derivativeCoordinatesBound);
+    bool selfCovering = hSetImage.covers(hSet) != 0;
+    if (!selfCovering) {
+        throw std::logic_error("Self-covering unsatisfied");
+    }
     checkUniformConeCondition(derivativeCoordinatesBound, interval(1.) / 2);
-    return {imageBox, centerReturn};
+    return hSetImage;
 }
 
 DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section,
@@ -168,19 +136,6 @@ DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& se
     throw std::logic_error("Newtons method did not find the stationary point");
 }
 
-void checkCoveringRelation(const IVector& imageLeft, const IVector& imageRight,
-                           const IVector& imageBox) {
-    const bool exitOutside = (imageLeft[0].rightBound() < -1. && imageRight[0].leftBound() > 1.) ||
-                             (imageLeft[0].leftBound() > 1. && imageRight[0].rightBound() < -1.);
-    const bool entryAvoided = imageBox[1].leftBound() > -1. && imageBox[1].rightBound() < 1.;
-    std::cout << "left: " << imageLeft << std::endl;
-    std::cout << "right: " << imageRight << std::endl;
-    std::cout << "box: " << imageBox << std::endl;
-    if (!exitOutside || !entryAvoided) {
-        throw std::logic_error("Self-covering unsatisfied");
-    }
-}
-
 void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
                                const interval& coefficient) {
     IMatrix M(2, 2);
@@ -194,34 +149,6 @@ void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
     if (firstMinor.leftBound() <= 0. || secondMinor.leftBound() <= 0.) {
         throw std::logic_error("Cone condition unsatisfied");
     }
-}
-
-void hSetMapReturn(IPoincareMap& pm, const IMatrix& C, const IMatrix& Ci,
-                   const IVector& centerCoordinates, const IVector& hSetSupport, IVector& box) {
-    IVector left{interval(-1), interval(-1, 1)};
-    IVector right{interval(1), interval(-1, 1)};
-    hSetMapReturn(pm, C, Ci, centerCoordinates, hSetSupport, left, right, box);
-}
-
-IMatrix hSetMapReturn(IPoincareMap& pm, const IMatrix& C, const IMatrix& Ci,
-                      const IVector& centerCoordinates, const IVector& hSetSupport, IVector& left,
-                      IVector& right, IVector& box) {
-    C1HORect2Set hSet(embedOnSection(hSetSupport));
-    interval returnTime;
-    IMatrix flowDerivative(3, 3);
-    const IVector PX = pm(hSet, flowDerivative, returnTime);
-    const IMatrix fullDP = pm.computeDP(PX, flowDerivative, returnTime);
-    const IMatrix derivativeBound(2, 2);
-    for (int i = 0; i < 2; ++i) {
-        for (int j = 0; j < 2; ++j) {
-            derivativeBound[i][j] = fullDP[i][j];
-        }
-    }
-    IMatrix derivativeCoordinatesBound = Ci * derivativeBound * C;
-    left = centerCoordinates + derivativeCoordinatesBound * left;
-    right = centerCoordinates + derivativeCoordinatesBound * right;
-    box = centerCoordinates + derivativeCoordinatesBound * box;
-    return derivativeCoordinatesBound;
 }
 
 IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors) {

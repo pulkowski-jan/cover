@@ -142,11 +142,6 @@ CoordinatesBoxSet CoordinatesBoxSet::transform(IPoincareMap& pm,
     builder.leftUnstableBoundary = left;
     builder.rightUnstableBoundary = right;
     builder.supportBox = box;
-    /*std::cerr << std::setprecision(17)
-          << "H: " << homeomorphismMatrix << '\n'
-          << "H inverse: " << homeomorphismInverseMatrix << '\n'
-          << "scale: " << scale << '\n'
-          << "center delta: " << (centerImage - newCenter) << '\n';*/
     return builder.build();
 }
 
@@ -176,12 +171,13 @@ bool CoordinatesBoxSet::covers(const CoordinatesBoxSet& set) {
     const bool entryAvoided = stableBoundary.subsetInterior(setStableBoundary);
     const bool stretchedNormally = isStrictlyLeftOf(leftBoundary, setLeftBoundary) &&
                                    isStrictlyRightOf(rightBoundary, setRightBoundary);
+    const bool stretchedAndReversed = isStrictlyLeftOf(rightBoundary, setLeftBoundary) &&
+                                   isStrictlyRightOf(leftBoundary, setRightBoundary);
 
-    return entryAvoided && stretchedNormally;
+    return entryAvoided && (stretchedNormally || stretchedAndReversed);
 }
 
-bool CoordinatesBoxSet::checkCoveringRelation(IPoincareMap& pm,
-                                                           const CoordinatesBoxSet& coveredSet)
+bool CoordinatesBoxSet::checkCoveringRelation(IPoincareMap& pm, const CoordinatesBoxSet& coveredSet, CoordinatesBoxSet& imageInCoveredCoordinates)
 const {
     if (!isHyperbolic() || !coveredSet.isHyperbolic()) {
         throw std::logic_error("Both sets must be hyperbolic in order to check covering relation");
@@ -205,7 +201,7 @@ const {
     imageInCoveredCoordinatesBuilder.rightUnstableBoundary = switchCoordinates(
         image.unstableBoundary[1]);
 
-    CoordinatesBoxSet imageInCoveredCoordinates = imageInCoveredCoordinatesBuilder.build();
+    imageInCoveredCoordinates = imageInCoveredCoordinatesBuilder.build();
 
     return imageInCoveredCoordinates.covers(coveredSet);
 }

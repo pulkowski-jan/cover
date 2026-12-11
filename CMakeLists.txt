@@ -21,7 +21,7 @@ target_compile_options(SelfCovering PRIVATE
         -ffp-contract=off
         -fno-fast-math
 
-        #[[-g]]
+        -g
         -O3
         #[[-fsanitize=address,undefined
         -fno-omit-frame-pointer]]

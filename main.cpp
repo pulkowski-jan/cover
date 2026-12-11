@@ -18,8 +18,11 @@ static CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap& pm, const CoordinatesB
 
 static CoordinatesBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc);
 
-static CoordinatesBoxSet hyperbolizeToTheRight(const CoordinatesBoxSet& set);
-static CoordinatesBoxSet hyperbolizeToTheLeft(const CoordinatesBoxSet& set);
+static CoordinatesBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A);
+
+static double calculateUnstableCorrection(const Interval& left, const Interval& right);
+
+static double calculateStableCorrection(const Interval& box);
 
 int main() {
     std::cout << std::setprecision(10);
@@ -29,7 +32,7 @@ int main() {
     IOdeSolver solver(vf, 30);
     solver.setAbsoluteTolerance(1e-14);
     solver.setRelativeTolerance(1e-14);
-    solver.setMaxStep(interval(1) /4);
+    solver.setMaxStep(interval(1) / 4);
     DMap dvf(formula);
     DOdeSolver dSolver(dvf, 8);
     dSolver.setAbsoluteTolerance(1e-11);
@@ -44,82 +47,136 @@ int main() {
     auto hSet2Image = checkPeriodicOrbit(pm, hSet2);
     auto hSet3Image = checkPeriodicOrbit(pm, hSet3);
     std::cout << "Self-coverings satisfied" << std::endl;
-    auto prevSet = hSet3;
-    auto image = prevSet.transform(pm);
-        std::cout << prevSet.translateFromCoordinates(prevSet.getSupportBox()) << std::endl;
-    for (int i = 0; i < 100; ++i) {
-        std::cout << i << "\n";
-        if (prevSet.checkCoveringRelation(pm, hSet1)) {
-            std::cout << "Covering 1 -> 2 verified using " + std::to_string(i) + " intermediate "
-                    "sets";
+    DOdeSolver dSolver2(dvf, 30);
+    dSolver2.setAbsoluteTolerance(1e-14);
+    dSolver2.setRelativeTolerance(1e-14);
+    dSolver2.setMaxStep(0.25);
+    DCoordinateSection dSection(3, 2, 9);
+    DPoincareMap dpm(dSolver2, dSection, poincare::PlusMinus);
+    auto prevSet = hSet1;
+    auto builder = prevSet.toBuilder();
+    builder.center = prevSet.translateFromCoordinates({0.9, 0});
+    auto hSet = builder.build();
+    int i = 0;
+    CoordinatesBoxSet image{{{1}}, {}, {}, embedOnSection, projectR2};
+    while (!prevSet.checkCoveringRelation(pm, hSet2, image) && !prevSet.checkCoveringRelation(pm, hSet3, image)) {
+        if (i >= 1000) {
+            throw std::logic_error(
+                "Covering chain not found after " + std::to_string(i) + " iterations."
+            );
         }
-        auto hSet = hyperbolizeToTheRight(image);
-        if (!prevSet.checkCoveringRelation(pm, hSet)) {
-            throw std::logic_error("Covering failed at iteration: " + std::to_string(i));
+        std::cout << ++i << "\n";
+        if (!prevSet.checkCoveringRelation(pm, hSet, image)) {
+            auto retryBuilder = hSet.toBuilder();
+            double unstableCorrection = calculateUnstableCorrection(
+                image.getLeftUnstableBoundary()[0],
+                image.getRightUnstableBoundary()[0]
+            );
+            double stableCorrection = calculateStableCorrection(image.getSupportBox()[1]);
+            IMatrix correction {{interval(unstableCorrection), 0}, {0, stableCorrection}};
+            retryBuilder.homeomorphismMatrix = retryBuilder.homeomorphismMatrix * correction;
+            hSet = retryBuilder.build();
+            if (!prevSet.checkCoveringRelation(pm, hSet, image)) {
+                std::cout << "Covering set: " << image.getSupportBox()[1]
+                << "; left unstable boundary: " << image.getLeftUnstableBoundary()[0]
+                << "; right unstable boundary: " << image.getRightUnstableBoundary()[0] << std::endl;
+                throw std::logic_error("Covering chain failed at iteration: " + std::to_string(i));
+            }
         }
-        std::cout << hSet.translateFromCoordinates(hSet.getSupportBox()) << std::endl;
         prevSet = hSet;
-        image = prevSet.transform(pm);
+        DVector pt{
+            hSet.getCenter()[0].mid().rightBound(), hSet.getCenter()[1].mid().rightBound(), 9
+        };
+        DMatrix D(3, 3);
+        double rt = 0.0;
+        pt = dpm(pt, D, rt);
+        D = dpm.computeDP(pt, D, rt);
+        DMatrix DP(2, 2);
+        for (int j = 0; j < 2; ++j) {
+            for (int k = 0; k < 2; ++k) {
+                DP[k][j] = D[k][j];
+            }
+        }
+        hSet = spanHyperbolicSet({pt[0], pt[1]}, DP);
     }
+    if (prevSet.checkCoveringRelation(pm, hSet2, image)) {
+        std::cout << "Covering 1 -> 2 verified using " + std::to_string(i) + " intermediate sets\n";
+    }
+    if (prevSet.checkCoveringRelation(pm, hSet3, image)) {
+        std::cout << "Covering 1 -> 3 verified using " + std::to_string(i) + " intermediate sets\n";
+    }
+}
+
+
+static IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors) {
+    IMatrix C(2, 2);
+    int unstableDimension;
+    if (std::abs(eigenvalues[0]) > std::abs(eigenvalues[1])) {
+        unstableDimension = 0;
+    } else {
+        unstableDimension = 1;
+    }
+    const int stableDimension = 1 - unstableDimension;
+    C[0][0] = C[0][1] = 1.;
+    C[1][0] = eigenvectors[1][unstableDimension] / eigenvectors[0][unstableDimension];
+    C[1][1] = eigenvectors[1][stableDimension] / eigenvectors[0][stableDimension];
+    return C;
+}
+
+static void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eigenvectors) {
+    DVector eigenReal(2), eigenImag(2);
+    DMatrix vectorsReal(2, 2), vectorsImag(2, 2);
+    alglib::computeEigenvaluesAndEigenvectors(A, eigenReal, eigenImag, vectorsReal, vectorsImag);
+    if (eigenImag[0] != 0.0 || eigenImag[1] != 0.0) {
+        throw std::domain_error("Complex eigenvalues.");
+    }
+    for (int i = 0; i < 2; ++i) {
+        for (int j = 0; j < 2; ++j) {
+            if (vectorsImag[i][j] != 0.0) {
+                throw std::domain_error("Complex eigenvectors.");
+            }
+        }
+    }
+    eigenvalues = eigenReal;
+    eigenvectors = vectorsReal;
+}
+
+
+CoordinatesBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A) {
+    const IVector center(dc);
+    DVector eigenvalues(2);
+    DMatrix eigenvectors(2, 2);
+    realEigensystem(A, eigenvalues, eigenvectors);
+    const IMatrix C = coordinateMatrix(eigenvalues, eigenvectors);
+    return {C, center, r, embedOnSection, projectR2};
+}
+
+double calculateUnstableCorrection(const Interval& left, const Interval& right) {
+    double factor;
+    constexpr double margin = 1 + 1e-6;
+    if (left.rightBound() < 0.0 && right.leftBound() > 0.0) {
+        factor = std::min(-left.rightBound(), right.leftBound()) / margin;
+    } else if (right.rightBound() < 0.0 && left.leftBound() > 0.0) {
+        factor = std::min(left.leftBound(), -right.rightBound()) / margin;
+    } else {
+        return 1;
+    }
+    return std::min(factor, 1.);
+}
+
+
+double calculateStableCorrection(const Interval& box) {
+    constexpr double margin = 1 + 1e-6;
+    if (box.leftBound() <= -1.0 || box.rightBound() >= 1.0) {
+        return std::max(std::abs(box.leftBound()), std::abs(box.rightBound())) * margin;
+    }
+    return 1;
 }
 
 static DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section,
                                 double tolerance);
-
-static void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eigenvectors);
-
-static IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors);
-
 static void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
                                       const interval& coefficient);
-
-CoordinatesBoxSet hyperbolizeToTheRight(const CoordinatesBoxSet& set) {
-    auto hSetBuilder = set.toBuilder();
-    const auto a = set.getRightUnstableBoundary()[0].leftBound();
-    const auto b = set.getSupportBox()[1].abs().rightBound();
-    if (!(a > 1.0) || !(b > 0.0)) {
-        throw std::invalid_argument(
-            "Expected " + std::to_string(a) + " > 1 and " + std::to_string(b) + " > 0");
-    }
-    const auto coefA = ((interval(a) - interval(1)) / interval(6)).leftBound();
-    const auto coefB = (interval(b) + interval(1)).rightBound();
-    for (int i = 0; i < 2; ++i) {
-        hSetBuilder.homeomorphismMatrix[i][0] *= coefA;
-        hSetBuilder.homeomorphismMatrix[i][1] *= coefB;
-    }
-    if (!(coefA > 0.0)) {
-        throw std::runtime_error("Horizontal radius is not positive");
-    }
-    hSetBuilder.center = set.translateFromCoordinates({1. + (a - 1.) * 0.5, 0.});
-    hSetBuilder.supportBox = COORDINATES_BOX;
-    hSetBuilder.leftUnstableBoundary = LEFT_UNSTABLE_BOUNDARY;
-    hSetBuilder.rightUnstableBoundary = RIGHT_UNSTABLE_BOUNDARY;
-    return hSetBuilder.build();
-}
-
-CoordinatesBoxSet hyperbolizeToTheLeft(const CoordinatesBoxSet& set) {
-    auto hSetBuilder = set.toBuilder();
-    const auto a = set.getLeftUnstableBoundary()[0].rightBound();
-    const auto b = set.getSupportBox()[1].abs().rightBound();
-    if (!(a < -1.0) || !(b > 0.0)) {
-        throw std::invalid_argument(
-            "Expected " + std::to_string(a) + " < -1 and " + std::to_string(b) + " > 0");
-    }
-    const auto coefA = ((interval(a).abs() - interval(1)) / interval(6)).leftBound();
-    const auto coefB = (interval(b) + interval(1)).rightBound();
-    for (int i = 0; i < 2; ++i) {
-        hSetBuilder.homeomorphismMatrix[i][0] *= coefA;
-        hSetBuilder.homeomorphismMatrix[i][1] *= coefB;
-    }
-    if (!(coefA > 0.0)) {
-        throw std::runtime_error("Horizontal radius is not positive");
-    }
-    hSetBuilder.center = set.translateFromCoordinates({-1. - (a + 1.) * 0.5, 0.});
-    hSetBuilder.supportBox = COORDINATES_BOX;
-    hSetBuilder.leftUnstableBoundary = LEFT_UNSTABLE_BOUNDARY;
-    hSetBuilder.rightUnstableBoundary = RIGHT_UNSTABLE_BOUNDARY;
-    return hSetBuilder.build();
-}
 
 CoordinatesBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc) {
     DMatrix A(2, 2);
@@ -129,13 +186,7 @@ CoordinatesBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc) {
         A = runNewtonsMethod(dc, dSolver, dSection, 1e-10);
     }
 
-    const IVector center(dc);
-
-    DVector eigenvalues(2);
-    DMatrix eigenvectors(2, 2);
-    realEigensystem(A, eigenvalues, eigenvectors);
-    IMatrix C = coordinateMatrix(eigenvalues, eigenvectors);
-    return {C, center, r, embedOnSection, projectR2};
+    return spanHyperbolicSet(dc, A);
 }
 
 CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap& pm, const CoordinatesBoxSet& hSet) {
@@ -214,40 +265,6 @@ void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
     }
 }
 
-IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors) {
-    IMatrix C(2, 2);
-    C[0][0] = C[0][1] = 1.;
-    int unstableDimension;
-    if (std::abs(eigenvalues[0]) > std::abs(eigenvalues[1])) {
-        unstableDimension = 0;
-    } else {
-        unstableDimension = 1;
-    }
-    int stableDimension = 1 - unstableDimension;
-    C[1][0] = interval(eigenvectors[1][unstableDimension]) / interval(
-                  eigenvectors[0][unstableDimension]);
-    C[1][1] = interval(eigenvectors[1][stableDimension]) / interval(
-                  eigenvectors[0][stableDimension]);
-    return C;
-}
-
-void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eigenvectors) {
-    DVector eigenReal(2), eigenImag(2);
-    DMatrix vectorsReal(2, 2), vectorsImag(2, 2);
-    alglib::computeEigenvaluesAndEigenvectors(A, eigenReal, eigenImag, vectorsReal, vectorsImag);
-    if (eigenImag[0] != 0.0 || eigenImag[1] != 0.0) {
-        throw std::domain_error("Complex eigenvalues.");
-    }
-    for (int i = 0; i < 2; ++i) {
-        for (int j = 0; j < 2; ++j) {
-            if (vectorsImag[i][j] != 0.0) {
-                throw std::domain_error("Complex eigenvectors.");
-            }
-        }
-    }
-    eigenvalues = eigenReal;
-    eigenvectors = vectorsReal;
-}
 
 IVector embedOnSection(const IVector& u) {
     return {u[0], u[1], interval(9)};

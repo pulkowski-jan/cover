@@ -84,8 +84,7 @@ public:
 
     bool covers(const CoordinatesBoxSet& set);
 
-    bool checkCoveringRelation(IPoincareMap& pm,
-                                            const CoordinatesBoxSet& coveredSet) const;
+    bool checkCoveringRelation(IPoincareMap& pm, const CoordinatesBoxSet& coveredSet, CoordinatesBoxSet& imageInCoveredCoordinates) const;
 
     CoordinatesBoxSetBuilder toBuilder() const;
 };

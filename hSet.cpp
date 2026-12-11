@@ -49,6 +49,20 @@ CoordinatesBoxSet::CoordinatesBoxSet(const IMatrix& homeomorphismMatrix, const I
       poincareSectionEmbedding(poincareSectionEmbedding),
       poincareSectionEmbeddingInverse(poincareSectionEmbeddingInverse) { }
 
+static std::function<IVector(IVector)> identity = [](const auto& v) {
+    return v;
+};
+
+CoordinatesBoxSet::CoordinatesBoxSet()
+    : homeomorphismMatrix({{1}}),
+      homeomorphismInverseMatrix({{1}}),
+      center({}), supportBox(COORDINATES_BOX),
+      unstableBoundary{LEFT_UNSTABLE_BOUNDARY, RIGHT_UNSTABLE_BOUNDARY}, scale(0),
+      poincareSectionEmbedding(identity),
+      poincareSectionEmbeddingInverse(identity) { }
+
+
+
 const IMatrix& CoordinatesBoxSet::getHomeomorphismMatrix() const {
     return homeomorphismMatrix;
 }

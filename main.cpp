@@ -24,41 +24,51 @@ static double calculateUnstableCorrection(const Interval& left, const Interval& 
 
 static double calculateStableCorrection(const Interval& box);
 
+static void buildHyperbolicSets(DMap dvf, CoordinatesBoxSet& hSet1, CoordinatesBoxSet& hSet2, CoordinatesBoxSet& hSet3) ;
+
 int main() {
     std::cout << std::setprecision(10);
-    std::string formula = "var:x,y,z;fun:" "x*(1-x)-5*x*y/(1+3*x),"
-            "5*x*y/(1+3*x)-y*z/(10*(1+2*y))-2*y/5," "y*z/(10*(1+2*y))-z/100;";
+    std::string formula = "var:x,y,z;fun:"
+            "x*(1-x)-5*x*y/(1+3*x),"
+            "5*x*y/(1+3*x)-y*z/(10*(1+2*y))-2*y/5,"
+            "y*z/(10*(1+2*y))-z/100;";
+    DMap dvf(formula);
     IMap vf(formula);
+
+    CoordinatesBoxSet hSet1;
+    CoordinatesBoxSet hSet2;
+    CoordinatesBoxSet hSet3;
+    buildHyperbolicSets(dvf, hSet1, hSet2, hSet3);
+
     IOdeSolver solver(vf, 30);
     solver.setAbsoluteTolerance(1e-14);
     solver.setRelativeTolerance(1e-14);
     solver.setMaxStep(interval(1) / 4);
-    DMap dvf(formula);
-    DOdeSolver dSolver(dvf, 8);
-    dSolver.setAbsoluteTolerance(1e-11);
-    dSolver.setRelativeTolerance(1e-11);
-    dSolver.setMaxStep(0.25);
     ICoordinateSection section(3, 2, interval(9));
     IPoincareMap pm(solver, section, poincare::PlusMinus);
-    const auto hSet1 = buildHyperbolicSet(dSolver, {0.965, 0.027});
-    const auto hSet2 = buildHyperbolicSet(dSolver, {0.973, 0.022});
-    const auto hSet3 = buildHyperbolicSet(dSolver, {0.977, 0.017});
     auto hSet1Image = checkPeriodicOrbit(pm, hSet1);
     auto hSet2Image = checkPeriodicOrbit(pm, hSet2);
     auto hSet3Image = checkPeriodicOrbit(pm, hSet3);
     std::cout << "Self-coverings satisfied" << std::endl;
-    DOdeSolver dSolver2(dvf, 30);
-    dSolver2.setAbsoluteTolerance(1e-14);
-    dSolver2.setRelativeTolerance(1e-14);
-    dSolver2.setMaxStep(0.25);
+
+    DOdeSolver dSolver(dvf, 30);
+    dSolver.setAbsoluteTolerance(1e-14);
+    dSolver.setRelativeTolerance(1e-14);
+    dSolver.setMaxStep(0.25);
     DCoordinateSection dSection(3, 2, 9);
-    DPoincareMap dpm(dSolver2, dSection, poincare::PlusMinus);
+    DPoincareMap dpm(dSolver, dSection, poincare::PlusMinus);
+
     auto prevSet = hSet1;
     auto builder = prevSet.toBuilder();
     builder.center = prevSet.translateFromCoordinates({0.9, 0});
     auto hSet = builder.build();
+    DVector pt {
+        hSet.getCenter()[0].mid().rightBound(), hSet.getCenter()[1].mid().rightBound(), 9
+    };
+    DMatrix DP(2, 2);
+
     int i = 0;
-    CoordinatesBoxSet image{{{1}}, {}, {}, embedOnSection, projectR2};
+    CoordinatesBoxSet image;
     while (!prevSet.checkCoveringRelation(pm, hSet2, image) && !prevSet.checkCoveringRelation(pm, hSet3, image)) {
         if (i >= 1000) {
             throw std::logic_error(
@@ -73,7 +83,7 @@ int main() {
                 image.getRightUnstableBoundary()[0]
             );
             double stableCorrection = calculateStableCorrection(image.getSupportBox()[1]);
-            IMatrix correction {{interval(unstableCorrection), 0}, {0, stableCorrection}};
+            IMatrix correction {{unstableCorrection, 0}, {0, stableCorrection}};
             retryBuilder.homeomorphismMatrix = retryBuilder.homeomorphismMatrix * correction;
             hSet = retryBuilder.build();
             if (!prevSet.checkCoveringRelation(pm, hSet, image)) {
@@ -84,14 +94,10 @@ int main() {
             }
         }
         prevSet = hSet;
-        DVector pt{
-            hSet.getCenter()[0].mid().rightBound(), hSet.getCenter()[1].mid().rightBound(), 9
-        };
         DMatrix D(3, 3);
         double rt = 0.0;
         pt = dpm(pt, D, rt);
         D = dpm.computeDP(pt, D, rt);
-        DMatrix DP(2, 2);
         for (int j = 0; j < 2; ++j) {
             for (int k = 0; k < 2; ++k) {
                 DP[k][j] = D[k][j];
@@ -99,6 +105,7 @@ int main() {
         }
         hSet = spanHyperbolicSet({pt[0], pt[1]}, DP);
     }
+
     if (prevSet.checkCoveringRelation(pm, hSet2, image)) {
         std::cout << "Covering 1 -> 2 verified using " + std::to_string(i) + " intermediate sets\n";
     }
@@ -139,6 +146,16 @@ static void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eig
     }
     eigenvalues = eigenReal;
     eigenvectors = vectorsReal;
+}
+
+void buildHyperbolicSets(DMap dvf, CoordinatesBoxSet& hSet1, CoordinatesBoxSet& hSet2, CoordinatesBoxSet& hSet3) {
+    DOdeSolver dSolver(dvf, 8);
+    dSolver.setAbsoluteTolerance(1e-11);
+    dSolver.setRelativeTolerance(1e-11);
+    dSolver.setMaxStep(0.25);
+    hSet1 = buildHyperbolicSet(dSolver, {0.965, 0.027});
+    hSet2 = buildHyperbolicSet(dSolver, {0.973, 0.022});
+    hSet3 = buildHyperbolicSet(dSolver, {0.977, 0.017});
 }
 
 

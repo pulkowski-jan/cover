@@ -54,6 +54,8 @@ public:
         const std::function<IVector(IVector)>& poincareSectionEmbedding,
         const std::function<IVector(IVector)>& poincareSectionEmbeddingInverse);
 
+    explicit CoordinatesBoxSet();
+
     const IMatrix& getHomeomorphismMatrix() const;
     const IMatrix& getHomeomorphismInverseMatrix() const;
     const IVector& getCenter() const;

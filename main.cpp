@@ -7,11 +7,10 @@
 #include "hSet.h"
 #include "hSetBuilder.h"
 #include "capd/capdlib.h"
-#include "capd/mpcapdlib.h"
 #define ITERATIONS_LIMIT 30
-#define RUN1TO3 !true
-#define RUN3TO1 !true
-#define RUN3TO2 !true
+#define RUN1TO3 true
+#define RUN3TO1 true
+#define RUN3TO2 true
 #define RUN2TO1 true
 
 using namespace capd;
@@ -79,12 +78,11 @@ int main() {
         const double unstableOffset = 0.599627689123110041;
         const auto coveringChain = buildCoveringChain(
             unstableOffset, hyperbolicSet1, hyperbolicSet3, pm, dpm);
-        for (const auto& hSet : coveringChain) {
-            std::cout << hSet << "\n";
-        }
-        const auto& coveringChainTail = coveringChain.back();
-        if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet3)) {
-            std::cout << "Covering chain 1 -> 3 verified.\n";
+        if (coveringChain.back().checkCoveringRelation(pm, hyperbolicSet3)) {
+            for (const auto& hSet : coveringChain) {
+                std::cout << hSet << "\n";
+            }
+            std::cout << "Covering chain 1 -> " << coveringChain.size() - 1 << " sets -> 3 verified.\n";
         } else {
             throw std::logic_error("Covering chain 1 -> 3 not found.");
         }
@@ -94,12 +92,11 @@ int main() {
         const double unstableOffset = 0.77311248779296915;
         const auto coveringChain = buildCoveringChain(unstableOffset, hyperbolicSet3,
                                                           hyperbolicSet1, pm, dpm);
-        for (const auto& hSet : coveringChain) {
-            std::cout << hSet << "\n";
-        }
-        const auto& coveringChainTail = coveringChain.back();
-        if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet1)) {
-            std::cout << "Covering chain 3 -> 1 verified.\n";
+        if (coveringChain.back().checkCoveringRelation(pm, hyperbolicSet1)) {
+            for (const auto& hSet : coveringChain) {
+                std::cout << hSet << "\n";
+            }
+            std::cout << "Covering chain 3 -> " << coveringChain.size() - 1 << " sets -> 1 verified.\n";
         } else {
             throw std::logic_error("Covering chain 3 -> 1 not found.");
         }
@@ -110,41 +107,25 @@ int main() {
         const double unstableOffset = 0.601403045654297252;
         const auto coveringChain = buildCoveringChain(
             unstableOffset, hyperbolicSet3, hyperbolicSet2, pm, dpm);
-        for (const auto& hSet : coveringChain) {
-            std::cout << hSet << "\n";
-        }
-        const auto& coveringChainTail = coveringChain.back();
-        if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet2)) {
-            std::cout << "Covering chain 3 -> 2 verified.\n";
+        if (coveringChain.back().checkCoveringRelation(pm, hyperbolicSet2)) {
+            for (const auto& hSet : coveringChain) {
+                std::cout << hSet << "\n";
+            }
+            std::cout << "Covering chain 3 -> " << coveringChain.size() - 1 << " sets -> 2 verified.\n";
         } else {
             throw std::logic_error("Covering chain 3 -> 2 not found.");
         }
     }
 
     if constexpr (RUN2TO1) {
-        /*const double firstUnstableOffset = 0.793685794191990035;
+        double unstableOffset = 0.591316604614258279;
         auto coveringChain = buildCoveringChain(
-            firstUnstableOffset, hyperbolicSet2, hyperbolicSet1, pm, dpm, 10);
-        const auto coveringChainLast = coveringChain.back();
-        coveringChain.pop_back();
-        std::cout << "Offset 2:\n";*/
-        double secondUnstableOffset = findStartUnstableOffset(
-            hyperbolicSet2, hyperbolicSet2, hyperbolicSet1, pm, dpm);
-        auto coveringChain = buildCoveringChain(
-            secondUnstableOffset, hyperbolicSet2, hyperbolicSet1, pm, dpm, 10);
-        /*
-        auto builder = coveringChainLast.toBuilder();
-        builder.center = coveringChainLast.translateFromCoordinates({secondUnstableOffset, 0});
-        auto replacementSet = builder.build();
-
-        auto coveringChainTail = buildCoveringChain(
-            0., replacementSet, hyperbolicSet1, pm, dpm, 10);
-        */
-        for (const auto& hSet : coveringChain) {
-            std::cout << hSet << "\n";
-        }
+            unstableOffset, hyperbolicSet2, hyperbolicSet1, pm, dpm);
         if (coveringChain.back().checkCoveringRelation(pm, hyperbolicSet1)) {
-            std::cout << "Covering chain 2 -> 1 verified.\n";
+            for (const auto& hSet : coveringChain) {
+                std::cout << hSet << "\n";
+            }
+            std::cout << "Covering chain 2 -> " << coveringChain.size() - 1 << " sets -> 1 verified.\n";
         } else {
             throw std::logic_error("Covering chain 2 -> 1 not found.");
         }
@@ -436,16 +417,22 @@ double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& s
                                      std::to_string(i));
             }
             hSet = nextSet;
-            nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);
+            if (i + 1 < steps) {
+                nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);
+            }
         }
-        CoordBoxSet i;
-        nextSet.checkCoveringRelation(pm, targetSet, i);
-        std::cout << i << "\n\n";
-        if (i.getLeftUnstableBoundary()[0].leftBound() > 0) {
+        CoordBoxSet img;
+        hSet.checkCoveringRelation(pm, targetSet, img);
+        std::cout << img << "\n\n";
+        const auto& left = img.getLeftUnstableBoundary()[0];
+        const auto& right = img.getRightUnstableBoundary()[0];
+
+        if (left.leftBound() > 0 && right.leftBound() > 0) {
             high = middle;
-        } else if (i.getRightUnstableBoundary()[0].rightBound() < 0) {
+        } else if (left.rightBound() < 0 && right.rightBound() < 0) {
             low = middle;
-        } else if (i.getLeftUnstableBoundary()[0].rightBound() < 0 && i.getRightUnstableBoundary()[0].leftBound() > 0) {
+        } else if ((left.rightBound() < 0 && right.leftBound() > 0) ||
+                   (right.rightBound() < 0 && left.leftBound() > 0)) {
             return middle;
         } else {
             failure = 2;

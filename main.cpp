@@ -122,26 +122,28 @@ int main() {
     }
 
     if constexpr (RUN2TO1) {
-        const double firstUnstableOffset = 0.793685794191990035;
+        /*const double firstUnstableOffset = 0.793685794191990035;
         auto coveringChain = buildCoveringChain(
             firstUnstableOffset, hyperbolicSet2, hyperbolicSet1, pm, dpm, 10);
         const auto coveringChainLast = coveringChain.back();
         coveringChain.pop_back();
-        std::cout << "Offset 2:\n";
+        std::cout << "Offset 2:\n";*/
         double secondUnstableOffset = findStartUnstableOffset(
-            coveringChain.back(), coveringChainLast, hyperbolicSet1, pm, dpm);
-
+            hyperbolicSet2, hyperbolicSet2, hyperbolicSet1, pm, dpm);
+        auto coveringChain = buildCoveringChain(
+            secondUnstableOffset, hyperbolicSet2, hyperbolicSet1, pm, dpm, 10);
+        /*
         auto builder = coveringChainLast.toBuilder();
         builder.center = coveringChainLast.translateFromCoordinates({secondUnstableOffset, 0});
         auto replacementSet = builder.build();
 
         auto coveringChainTail = buildCoveringChain(
             0., replacementSet, hyperbolicSet1, pm, dpm, 10);
-
+        */
         for (const auto& hSet : coveringChain) {
             std::cout << hSet << "\n";
         }
-        if (coveringChainLast.checkCoveringRelation(pm, hyperbolicSet1)) {
+        if (coveringChain.back().checkCoveringRelation(pm, hyperbolicSet1)) {
             std::cout << "Covering chain 2 -> 1 verified.\n";
         } else {
             throw std::logic_error("Covering chain 2 -> 1 not found.");
@@ -377,7 +379,7 @@ void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
     }
 }
 
-double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& targetSet, const CoordBoxSet& shiftedSet,
+double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& shiftedSet, const CoordBoxSet& targetSet,
                                     IPoincareMap& pm, DPoincareMap& dpm) {
     double high = 0.9;
     double low =  0.1;
@@ -427,9 +429,11 @@ double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& t
             retryBuilder.homeomorphismMatrix = retryBuilder.homeomorphismMatrix * correction;
             nextSet = retryBuilder.build();
         }
-        for (int i = 0; i < 19; ++i) {
-            if (!hSet.checkCoveringRelation(pm, nextSet)) {
-                throw std::logic_error("Covering chain failed at iteration: " + std::to_string(i));
+        for (int i = 0; i < steps; ++i) {
+            if (CoordBoxSet s; !hSet.checkCoveringRelation(pm, nextSet, s)) {
+                std::cout << s;
+                throw std::logic_error("Covering chain failed at iteration: " +
+                                     std::to_string(i));
             }
             hSet = nextSet;
             nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);

@@ -18,18 +18,13 @@ using namespace capd;
 
 const auto r = interval(1) / 1000000000;
 
-static CoordBoxSet* buildHyperbolicSets(DMap dvf, const DVector* startingPoints, size_t n);
+static std::vector<CoordBoxSet> buildHyperbolicSets(DMap dvf, const DVector* startingPoints, size_t n);
 
 static void checkPeriodicOrbit(IPoincareMap& pm, const CoordBoxSet& hSet);
 
 static std::vector<CoordBoxSet> buildCoveringChain(double startUnstableOffset, const CoordBoxSet& startSet,
                                       const CoordBoxSet& targetSet, IPoincareMap pm,
                                       DPoincareMap dpm,  size_t chainLengthLimit=ITERATIONS_LIMIT);
-
-static CoordBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A);
-
-static CoordBoxSet nextHyperbolicSet(const CoordBoxSet& hSet, DVector& pt, IPoincareMap& pm,
-                                     DPoincareMap& dpm);
 
 static double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& shiftedSet, const CoordBoxSet& targetSet,
                                     IPoincareMap& pm, DPoincareMap& dpm);
@@ -65,7 +60,7 @@ int main() {
     DPoincareMap dpm(dSolver, dSection, poincare::PlusMinus);
 
     DVector pts[3]{{0.965, 0.027}, {0.973, 0.022}, {0.977, 0.017}};
-    const auto* hSets = buildHyperbolicSets(dvf, pts, 3);
+    const auto hSets = buildHyperbolicSets(dvf, pts, 3);
     for (int i = 0; i < 3; ++i) {
         checkPeriodicOrbit(pm, hSets[i]);
     }
@@ -174,7 +169,7 @@ static IVector projectR2(const IVector& x) {
     return {x[0], x[1]};
 }
 
-CoordBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A) {
+static CoordBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A) {
     const IVector center(dc);
     DVector eigenvalues(2);
     DMatrix eigenvectors(2, 2);
@@ -205,7 +200,7 @@ static double calculateStableCorrection(const Interval& box) {
     return 1;
 }
 
-CoordBoxSet nextHyperbolicSet(const CoordBoxSet& hSet, DVector& pt, IPoincareMap& pm,
+static CoordBoxSet nextHyperbolicSet(const CoordBoxSet& hSet, DVector& pt, IPoincareMap& pm,
                               DPoincareMap& dpm) {
     DMatrix D(3, 3);
     double rt = 0.0;
@@ -275,14 +270,15 @@ static CoordBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc) {
     return spanHyperbolicSet(dc, A);
 }
 
-CoordBoxSet* buildHyperbolicSets(DMap dvf, const DVector* startingPoints, size_t n) {
+std::vector<CoordBoxSet> buildHyperbolicSets(DMap dvf, const DVector* startingPoints, size_t n) {
     DOdeSolver dSolver(dvf, 8);
     dSolver.setAbsoluteTolerance(1e-11);
     dSolver.setRelativeTolerance(1e-11);
     dSolver.setMaxStep(0.25);
-    auto* hSets = new CoordBoxSet[n];
+    std::vector<CoordBoxSet> hSets;
+    hSets.reserve(n);
     for (size_t i = 0; i < n; ++i) {
-        hSets[i] = buildHyperbolicSet(dSolver, startingPoints[i]);
+        hSets.push_back(buildHyperbolicSet(dSolver, startingPoints[i]));
     }
     return hSets;
 }
@@ -370,7 +366,6 @@ double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& s
     DVector ptLow{piLow[0].leftBound(), piLow[1].leftBound(), 9.};
     int steps = -1;
     for (int i = 0; i < ITERATIONS_LIMIT && steps == -1; ++i) {
-        CoordBoxSet i1, i2;
         auto h = targetSet.translateToCoordinates({ptHigh[0], ptHigh[1]});
         auto l = targetSet.translateToCoordinates({ptLow[0], ptLow[1]});
         if (signum(l[0].rightBound()) != signum(h[0].leftBound())) {

@@ -2,6 +2,7 @@
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 #include "hSet.h"
 #include "hSetBuilder.h"
@@ -22,16 +23,16 @@ static CoordBoxSet* buildHyperbolicSets(DMap dvf, const DVector* startingPoints,
 
 static void checkPeriodicOrbit(IPoincareMap& pm, const CoordBoxSet& hSet);
 
-static CoordBoxSet buildCoveringChain(double startUnstableOffset, const CoordBoxSet& startSet,
+static std::vector<CoordBoxSet> buildCoveringChain(double startUnstableOffset, const CoordBoxSet& startSet,
                                       const CoordBoxSet& targetSet, IPoincareMap pm,
-                                      DPoincareMap dpm);
+                                      DPoincareMap dpm,  size_t chainLengthLimit=ITERATIONS_LIMIT);
 
 static CoordBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A);
 
 static CoordBoxSet nextHyperbolicSet(const CoordBoxSet& hSet, DVector& pt, IPoincareMap& pm,
                                      DPoincareMap& dpm);
 
-static double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& targetSet,
+static double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& shiftedSet, const CoordBoxSet& targetSet,
                                     IPoincareMap& pm, DPoincareMap& dpm);
 
 static int signum(const double x) {
@@ -76,8 +77,12 @@ int main() {
 
     if constexpr (RUN1TO3) {
         const double unstableOffset = 0.599627689123110041;
-        const auto coveringChainTail = buildCoveringChain(unstableOffset, hyperbolicSet1,
-                                                          hyperbolicSet3, pm, dpm);
+        const auto coveringChain = buildCoveringChain(
+            unstableOffset, hyperbolicSet1, hyperbolicSet3, pm, dpm);
+        for (const auto& hSet : coveringChain) {
+            std::cout << hSet << "\n";
+        }
+        const auto& coveringChainTail = coveringChain.back();
         if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet3)) {
             std::cout << "Covering chain 1 -> 3 verified.\n";
         } else {
@@ -87,8 +92,12 @@ int main() {
 
     if constexpr (RUN3TO1) {
         const double unstableOffset = 0.77311248779296915;
-        const auto coveringChainTail = buildCoveringChain(unstableOffset, hyperbolicSet3,
+        const auto coveringChain = buildCoveringChain(unstableOffset, hyperbolicSet3,
                                                           hyperbolicSet1, pm, dpm);
+        for (const auto& hSet : coveringChain) {
+            std::cout << hSet << "\n";
+        }
+        const auto& coveringChainTail = coveringChain.back();
         if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet1)) {
             std::cout << "Covering chain 3 -> 1 verified.\n";
         } else {
@@ -99,8 +108,12 @@ int main() {
 
     if constexpr (RUN3TO2) {
         const double unstableOffset = 0.601403045654297252;
-        const auto coveringChainTail = buildCoveringChain(unstableOffset, hyperbolicSet3,
-                                                          hyperbolicSet2, pm, dpm);
+        const auto coveringChain = buildCoveringChain(
+            unstableOffset, hyperbolicSet3, hyperbolicSet2, pm, dpm);
+        for (const auto& hSet : coveringChain) {
+            std::cout << hSet << "\n";
+        }
+        const auto& coveringChainTail = coveringChain.back();
         if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet2)) {
             std::cout << "Covering chain 3 -> 2 verified.\n";
         } else {
@@ -109,91 +122,33 @@ int main() {
     }
 
     if constexpr (RUN2TO1) {
-        const double unstableOffset = findStartUnstableOffset(hyperbolicSet2, hyperbolicSet1, pm, dpm);
-        const auto coveringChainTail = buildCoveringChain(unstableOffset, hyperbolicSet2,
-                                                          hyperbolicSet1, pm, dpm);
-        if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet1)) {
+        const double firstUnstableOffset = 0.793685794191990035;
+        auto coveringChain = buildCoveringChain(
+            firstUnstableOffset, hyperbolicSet2, hyperbolicSet1, pm, dpm, 10);
+        const auto coveringChainLast = coveringChain.back();
+        coveringChain.pop_back();
+        std::cout << "Offset 2:\n";
+        double secondUnstableOffset = findStartUnstableOffset(
+            coveringChain.back(), coveringChainLast, hyperbolicSet1, pm, dpm);
+
+        auto builder = coveringChainLast.toBuilder();
+        builder.center = coveringChainLast.translateFromCoordinates({secondUnstableOffset, 0});
+        auto replacementSet = builder.build();
+
+        auto coveringChainTail = buildCoveringChain(
+            0., replacementSet, hyperbolicSet1, pm, dpm, 10);
+
+        for (const auto& hSet : coveringChain) {
+            std::cout << hSet << "\n";
+        }
+        if (coveringChainLast.checkCoveringRelation(pm, hyperbolicSet1)) {
             std::cout << "Covering chain 2 -> 1 verified.\n";
         } else {
-            throw std::logic_error("Covering chain 3 -> 2 not found.");
+            throw std::logic_error("Covering chain 2 -> 1 not found.");
         }
     }
 }
 
-double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& targetSet,
-                                    IPoincareMap& pm, DPoincareMap& dpm) {
-    double high = 0.793685794191990035;
-    double low =  0.793685794191990257;
-    IVector piHigh = startSet.translateFromCoordinates({high, 0.});
-    IVector piLow = startSet.translateFromCoordinates({low, 0.});
-    DVector ptHigh{piHigh[0].rightBound(), piHigh[1].rightBound(), 9.};
-    DVector ptLow{piLow[0].leftBound(), piLow[1].leftBound(), 9.};
-    int steps = 12;
-    for (int i = 0; i < ITERATIONS_LIMIT && steps == -1; ++i) {
-        CoordBoxSet i1, i2;
-        auto h = targetSet.translateToCoordinates({ptHigh[0], ptHigh[1]});
-        auto l = targetSet.translateToCoordinates({ptLow[0], ptLow[1]});
-        if (signum(l[0].rightBound()) != signum(h[0].leftBound())) {
-            steps = i;
-            if (l[0].leftBound() > 0) {
-                std::swap(low, high);
-            }
-        } else {
-            ptHigh = dpm(ptHigh);
-            ptLow = dpm(ptLow);
-        }
-    }
-    if (steps == -1) {
-        throw std::logic_error("Steps not found.");
-    } else {
-        std::cout << "steps: " << steps << "\n";
-    }
-    int failure = 0;
-    do {
-        double middle = (high + low) / 2;
-        if (middle == low || middle == high) {
-            failure = 1;
-        } else {
-            std::cout << low << " | " << middle << " | " << high << std::endl;
-        }
-        auto hSet = startSet;
-        auto builder = hSet.toBuilder();
-        builder.center = hSet.translateFromCoordinates({middle, 0});
-        auto nextSet = builder.build();
-        DVector pt{
-            nextSet.getCenter()[0].mid().rightBound(), nextSet.getCenter()[1].mid().rightBound(), 9
-        };
-        for (int i = 0; i < 19; ++i) {
-            if (!hSet.checkCoveringRelation(pm, nextSet)) {
-                throw std::logic_error("Covering chain failed at iteration: " + std::to_string(i));
-            }
-            hSet = nextSet;
-            nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);
-        }
-        CoordBoxSet i;
-        nextSet.checkCoveringRelation(pm, targetSet, i);
-        if (!failure) {
-            std::cout << i << "\n\n";
-        }
-        if (i.getLeftUnstableBoundary()[0].leftBound() > 0) {
-            high = middle;
-        } else if (i.getRightUnstableBoundary()[0].rightBound() < 0) {
-            low = middle;
-        } else if (i.getLeftUnstableBoundary()[0].rightBound() < 0 && i.getRightUnstableBoundary()[0].leftBound() > 0) {
-            return middle;
-        } else {
-            failure = 2;
-        }
-    } while (!failure);
-    switch (failure) {
-        case 1:
-            throw std::domain_error("Out of precision.");
-        case 2:
-            throw std::logic_error("Covering status could not be determined.");
-        default:
-            throw std::logic_error("Unknown error.");
-    };
-}
 
 static IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors) {
     IMatrix C(2, 2);
@@ -292,24 +247,36 @@ CoordBoxSet nextHyperbolicSet(const CoordBoxSet& hSet, DVector& pt, IPoincareMap
     return set;
 }
 
-CoordBoxSet buildCoveringChain(double startUnstableOffset, const CoordBoxSet& startSet,
-                               const CoordBoxSet& targetSet, IPoincareMap pm, DPoincareMap dpm) {
+std::vector<CoordBoxSet> buildCoveringChain(double startUnstableOffset, const CoordBoxSet& startSet,
+                               const CoordBoxSet& targetSet, IPoincareMap pm, DPoincareMap dpm, size_t chainLengthLimit) {
+    std::vector<CoordBoxSet> result {startSet};
     auto hSet = startSet;
-    auto builder = hSet.toBuilder();
-    builder.center = hSet.translateFromCoordinates({startUnstableOffset, 0});
-    auto nextSet = builder.build();
+    CoordBoxSet nextSet;
+    if (startUnstableOffset != 0.) {
+        auto builder = hSet.toBuilder();
+        builder.center = hSet.translateFromCoordinates({startUnstableOffset, 0});
+        nextSet = builder.build();
+    } else {
+        DVector pt {
+          hSet.getCenter()[0].mid().rightBound(),
+          hSet.getCenter()[1].mid().rightBound(),
+            9
+        };
+        nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);
+    }
+
     DVector pt{
         nextSet.getCenter()[0].mid().rightBound(), nextSet.getCenter()[1].mid().rightBound(), 9
     };
-    for (int i = 0; i < ITERATIONS_LIMIT && !hSet.checkCoveringRelation(pm, targetSet); ++i) {
+    for (int i = 0; i < chainLengthLimit && !hSet.checkCoveringRelation(pm, targetSet); ++i) {
         if (!hSet.checkCoveringRelation(pm, nextSet)) {
             throw std::logic_error("Covering chain failed at iteration: " + std::to_string(i));
         }
         hSet = nextSet;
-        std::cout << hSet << '\n';
+        result.push_back(hSet);
         nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);
     }
-    return hSet;
+    return result;
 }
 
 static DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section,
@@ -408,4 +375,84 @@ void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
     if (firstMinor.leftBound() <= 0. || secondMinor.leftBound() <= 0.) {
         throw std::logic_error("Cone condition unsatisfied");
     }
+}
+
+double findStartUnstableOffset(const CoordBoxSet& startSet, const CoordBoxSet& targetSet, const CoordBoxSet& shiftedSet,
+                                    IPoincareMap& pm, DPoincareMap& dpm) {
+    double high = 0.9;
+    double low =  0.1;
+    IVector piHigh = shiftedSet.translateFromCoordinates({high, 0.});
+    IVector piLow = shiftedSet.translateFromCoordinates({low, 0.});
+    DVector ptHigh{piHigh[0].rightBound(), piHigh[1].rightBound(), 9.};
+    DVector ptLow{piLow[0].leftBound(), piLow[1].leftBound(), 9.};
+    int steps = -1;
+    for (int i = 0; i < ITERATIONS_LIMIT && steps == -1; ++i) {
+        CoordBoxSet i1, i2;
+        auto h = targetSet.translateToCoordinates({ptHigh[0], ptHigh[1]});
+        auto l = targetSet.translateToCoordinates({ptLow[0], ptLow[1]});
+        if (signum(l[0].rightBound()) != signum(h[0].leftBound())) {
+            steps = i;
+            if (l[0].leftBound() > 0) {
+                std::swap(low, high);
+            }
+        } else {
+            ptHigh = dpm(ptHigh);
+            ptLow = dpm(ptLow);
+        }
+    }
+    if (steps == -1) {
+        throw std::logic_error("Steps not found.");
+    } else {
+        std::cout << "steps: " << steps << "\n";
+    }
+    int failure = 0;
+    do {
+        double middle = (high + low) / 2;
+        if (middle == low || middle == high) {
+            failure = 1;
+        }
+        std::cout << low << " | " << middle << " | " << high << std::endl;
+        auto hSet = startSet;
+        auto builder = shiftedSet.toBuilder();
+        builder.center = shiftedSet.translateFromCoordinates({middle, 0});
+        auto nextSet = builder.build();
+        DVector pt{nextSet.getCenter()[0].mid().rightBound(),
+        nextSet.getCenter()[1].mid().rightBound(), 9};
+        if (CoordBoxSet img; !hSet.checkCoveringRelation(pm, nextSet, img)) {
+            auto retryBuilder = nextSet.toBuilder();
+            double unstableCorrection = calculateUnstableCorrection(
+                img.getLeftUnstableBoundary()[0], img.getRightUnstableBoundary()[0]);
+            double stableCorrection = calculateStableCorrection(img.getSupportBox()[1]);
+            IMatrix correction{{unstableCorrection, 0}, {0, stableCorrection}};
+            retryBuilder.homeomorphismMatrix = retryBuilder.homeomorphismMatrix * correction;
+            nextSet = retryBuilder.build();
+        }
+        for (int i = 0; i < 19; ++i) {
+            if (!hSet.checkCoveringRelation(pm, nextSet)) {
+                throw std::logic_error("Covering chain failed at iteration: " + std::to_string(i));
+            }
+            hSet = nextSet;
+            nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);
+        }
+        CoordBoxSet i;
+        nextSet.checkCoveringRelation(pm, targetSet, i);
+        std::cout << i << "\n\n";
+        if (i.getLeftUnstableBoundary()[0].leftBound() > 0) {
+            high = middle;
+        } else if (i.getRightUnstableBoundary()[0].rightBound() < 0) {
+            low = middle;
+        } else if (i.getLeftUnstableBoundary()[0].rightBound() < 0 && i.getRightUnstableBoundary()[0].leftBound() > 0) {
+            return middle;
+        } else {
+            failure = 2;
+        }
+    } while (!failure);
+    switch (failure) {
+        case 1:
+            throw std::domain_error("Out of precision.");
+        case 2:
+            throw std::logic_error("Covering status could not be determined.");
+        default:
+            throw std::logic_error("Unknown error.");
+    };
 }

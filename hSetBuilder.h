@@ -17,7 +17,7 @@ struct CoordinatesBoxSetBuilder {
     std::function<IVector(IVector)> poincareSectionEmbedding;
     std::function<IVector(IVector)> poincareSectionEmbeddingInverse;
 
-    CoordinatesBoxSet build() const {
+    CoordBoxSet build() const {
         return {
             homeomorphismMatrix, center, supportBox, leftUnstableBoundary, rightUnstableBoundary,
             scale, poincareSectionEmbedding, poincareSectionEmbeddingInverse

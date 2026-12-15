@@ -4,6 +4,7 @@
 #include "capd/capdlib.h"
 
 #include <functional>
+#include <iosfwd>
 
 using namespace capd;
 
@@ -15,7 +16,7 @@ const IVector RIGHT_UNSTABLE_BOUNDARY{interval(1), interval(-1, 1)};
 
 struct CoordinatesBoxSetBuilder;
 
-class CoordinatesBoxSet {
+class CoordBoxSet {
     IMatrix homeomorphismMatrix;
     IMatrix homeomorphismInverseMatrix;
     IVector center;
@@ -25,7 +26,7 @@ class CoordinatesBoxSet {
     std::function<IVector(IVector)> poincareSectionEmbedding;
     std::function<IVector(IVector)> poincareSectionEmbeddingInverse;
 
-    CoordinatesBoxSet(
+    CoordBoxSet(
         const IMatrix& homeomorphismMatrix,
         const IMatrix& homeomorphismInverseMatrix,
         const IVector& center,
@@ -37,7 +38,7 @@ class CoordinatesBoxSet {
         const std::function<IVector(IVector)>& poincareSectionEmbeddingInverse);
 
 public:
-    CoordinatesBoxSet(
+    CoordBoxSet(
         const IMatrix& homeomorphismMatrix,
         const IVector& center,
         const IVector& supportBox,
@@ -47,14 +48,14 @@ public:
         const std::function<IVector(IVector)>& poincareSectionEmbedding,
         const std::function<IVector(IVector)>& poincareSectionEmbeddingInverse);
 
-    CoordinatesBoxSet(
+    CoordBoxSet(
         const IMatrix& homeomorphismMatrix,
         const IVector& center,
         const Interval& scale,
         const std::function<IVector(IVector)>& poincareSectionEmbedding,
         const std::function<IVector(IVector)>& poincareSectionEmbeddingInverse);
 
-    explicit CoordinatesBoxSet();
+    explicit CoordBoxSet();
 
     const IMatrix& getHomeomorphismMatrix() const;
     const IMatrix& getHomeomorphismInverseMatrix() const;
@@ -78,16 +79,20 @@ public:
 
     bool isHyperbolic() const;
 
-    CoordinatesBoxSet transform(
+    CoordBoxSet transform(
         IPoincareMap& pm,
         IMatrix& derivativeCoordinatesBound) const;
 
-    CoordinatesBoxSet transform(IPoincareMap& pm) const;
+    CoordBoxSet transform(IPoincareMap& pm) const;
 
-    bool covers(const CoordinatesBoxSet& set);
+    bool covers(const CoordBoxSet& set) const;
 
-    bool checkCoveringRelation(IPoincareMap& pm, const CoordinatesBoxSet& coveredSet, CoordinatesBoxSet& imageInCoveredCoordinates) const;
+    bool checkCoveringRelation(IPoincareMap& pm, const CoordBoxSet& coveredSet, CoordBoxSet& imageInCoveredCoordinates) const;
+
+    bool checkCoveringRelation(IPoincareMap& pm, const CoordBoxSet& coveredSet) const;
 
     CoordinatesBoxSetBuilder toBuilder() const;
 };
+
+std::ostream& operator<<(std::ostream& out, const CoordBoxSet& set);
 #endif // HSET_H_

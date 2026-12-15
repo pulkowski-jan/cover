@@ -1,44 +1,48 @@
 #include <cmath>
-#include <iostream>
 #include <iomanip>
+#include <iostream>
 #include <stdexcept>
-#include "capd/capdlib.h"
 #include "hSet.h"
 #include "hSetBuilder.h"
+#include "capd/capdlib.h"
+#define ITERATIONS_LIMIT 20
+#define RUN1TO3 !true
+#define RUN3TO1 !true
+#define RUN3TO2 true
 
 using namespace capd;
 
-const auto r = interval(1) / 100000000;
+const auto r = interval(1) / 1000000000;
 
-static IVector embedOnSection(const IVector& u);
+static CoordBoxSet* buildHyperbolicSets(DMap dvf, const DVector* startingPoints, size_t n);
 
-static IVector projectR2(const IVector& x);
+static void checkPeriodicOrbit(IPoincareMap& pm, const CoordBoxSet& hSet);
 
-static CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap& pm, const CoordinatesBoxSet& hSet);
+static CoordBoxSet buildCoveringChain(double startUnstableOffset, const CoordBoxSet& startSet,
+                                      const CoordBoxSet& targetSet, IPoincareMap pm,
+                                      DPoincareMap dpm);
 
-static CoordinatesBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc);
+static CoordBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A);
 
-static CoordinatesBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A);
+static CoordBoxSet nextHyperbolicSet(const CoordBoxSet& hSet, DVector& pt, IPoincareMap& pm,
+                                     DPoincareMap& dpm);
 
-static double calculateUnstableCorrection(const Interval& left, const Interval& right);
-
-static double calculateStableCorrection(const Interval& box);
-
-static void buildHyperbolicSets(DMap dvf, CoordinatesBoxSet& hSet1, CoordinatesBoxSet& hSet2, CoordinatesBoxSet& hSet3) ;
+static double signum(const double x) {
+    if (x == 0.) {
+        return 0;
+    }
+    if (x > 0.) {
+        return 1;
+    }
+    return -1;
+}
 
 int main() {
-    std::cout << std::setprecision(10);
-    std::string formula = "var:x,y,z;fun:"
-            "x*(1-x)-5*x*y/(1+3*x),"
-            "5*x*y/(1+3*x)-y*z/(10*(1+2*y))-2*y/5,"
-            "y*z/(10*(1+2*y))-z/100;";
+    std::cout << std::setprecision(18);
+    std::string formula = "var:x,y,z;fun:" "x*(1-x)-5*x*y/(1+3*x),"
+            "5*x*y/(1+3*x)-y*z/(10*(1+2*y))-2*y/5," "y*z/(10*(1+2*y))-z/100;";
     DMap dvf(formula);
     IMap vf(formula);
-
-    CoordinatesBoxSet hSet1;
-    CoordinatesBoxSet hSet2;
-    CoordinatesBoxSet hSet3;
-    buildHyperbolicSets(dvf, hSet1, hSet2, hSet3);
 
     IOdeSolver solver(vf, 30);
     solver.setAbsoluteTolerance(1e-14);
@@ -46,11 +50,6 @@ int main() {
     solver.setMaxStep(interval(1) / 4);
     ICoordinateSection section(3, 2, interval(9));
     IPoincareMap pm(solver, section, poincare::PlusMinus);
-    auto hSet1Image = checkPeriodicOrbit(pm, hSet1);
-    auto hSet2Image = checkPeriodicOrbit(pm, hSet2);
-    auto hSet3Image = checkPeriodicOrbit(pm, hSet3);
-    std::cout << "Self-coverings satisfied" << std::endl;
-
     DOdeSolver dSolver(dvf, 30);
     dSolver.setAbsoluteTolerance(1e-14);
     dSolver.setRelativeTolerance(1e-14);
@@ -58,62 +57,84 @@ int main() {
     DCoordinateSection dSection(3, 2, 9);
     DPoincareMap dpm(dSolver, dSection, poincare::PlusMinus);
 
-    auto prevSet = hSet1;
-    auto builder = prevSet.toBuilder();
-    builder.center = prevSet.translateFromCoordinates({0.9, 0});
-    auto hSet = builder.build();
-    DVector pt {
-        hSet.getCenter()[0].mid().rightBound(), hSet.getCenter()[1].mid().rightBound(), 9
-    };
-    DMatrix DP(2, 2);
+    DVector pts[3]{{0.965, 0.027}, {0.973, 0.022}, {0.977, 0.017}};
+    const auto* hSets = buildHyperbolicSets(dvf, pts, 3);
+    for (int i = 0; i < 3; ++i) {
+        checkPeriodicOrbit(pm, hSets[i]);
+    }
+    std::cout << "Self-coverings satisfied" << std::endl;
+    const CoordBoxSet& hyperbolicSet1 = hSets[0];
+    const CoordBoxSet& hyperbolicSet2 = hSets[1];
+    const CoordBoxSet& hyperbolicSet3 = hSets[2];
 
-    int i = 0;
-    CoordinatesBoxSet image;
-    while (!prevSet.checkCoveringRelation(pm, hSet2, image) && !prevSet.checkCoveringRelation(pm, hSet3, image)) {
-        if (i >= 1000) {
-            throw std::logic_error(
-                "Covering chain not found after " + std::to_string(i) + " iterations."
-            );
+    if constexpr (RUN1TO3) {
+        double unstableOffset = 0.599627689123110041;
+        const auto coveringChainTail = buildCoveringChain(unstableOffset, hyperbolicSet1,
+                                                          hyperbolicSet3, pm, dpm);
+        if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet3)) {
+            std::cout << "Covering chain 1 -> 3 verified.\n";
+        } else {
+            throw std::logic_error("Covering chain 1 -> 3 not found.");
         }
-        std::cout << ++i << "\n";
-        if (!prevSet.checkCoveringRelation(pm, hSet, image)) {
-            auto retryBuilder = hSet.toBuilder();
-            double unstableCorrection = calculateUnstableCorrection(
-                image.getLeftUnstableBoundary()[0],
-                image.getRightUnstableBoundary()[0]
-            );
-            double stableCorrection = calculateStableCorrection(image.getSupportBox()[1]);
-            IMatrix correction {{unstableCorrection, 0}, {0, stableCorrection}};
-            retryBuilder.homeomorphismMatrix = retryBuilder.homeomorphismMatrix * correction;
-            hSet = retryBuilder.build();
-            if (!prevSet.checkCoveringRelation(pm, hSet, image)) {
-                std::cout << "Covering set: " << image.getSupportBox()[1]
-                << "; left unstable boundary: " << image.getLeftUnstableBoundary()[0]
-                << "; right unstable boundary: " << image.getRightUnstableBoundary()[0] << std::endl;
-                throw std::logic_error("Covering chain failed at iteration: " + std::to_string(i));
-            }
-        }
-        prevSet = hSet;
-        DMatrix D(3, 3);
-        double rt = 0.0;
-        pt = dpm(pt, D, rt);
-        D = dpm.computeDP(pt, D, rt);
-        for (int j = 0; j < 2; ++j) {
-            for (int k = 0; k < 2; ++k) {
-                DP[k][j] = D[k][j];
-            }
-        }
-        hSet = spanHyperbolicSet({pt[0], pt[1]}, DP);
     }
 
-    if (prevSet.checkCoveringRelation(pm, hSet2, image)) {
-        std::cout << "Covering 1 -> 2 verified using " + std::to_string(i) + " intermediate sets\n";
+    if constexpr (RUN3TO1) {
+        double unstableOffset = 0.77311248779296915;
+        const auto coveringChainTail = buildCoveringChain(unstableOffset, hyperbolicSet3,
+                                                          hyperbolicSet1, pm, dpm);
+        if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet1)) {
+            std::cout << "Covering chain 3 -> 1 verified.\n";
+        } else {
+            throw std::logic_error("Covering chain 3 -> 1 not found.");
+        }
     }
-    if (prevSet.checkCoveringRelation(pm, hSet3, image)) {
-        std::cout << "Covering 1 -> 3 verified using " + std::to_string(i) + " intermediate sets\n";
+
+
+    if constexpr (RUN3TO2) {
+        /*double high = 0.9; //-
+        double low = 0.1; //+
+        while (true) {
+            double middle = low + (high - low) / 2;
+            if (middle == low || middle == high) {
+                throw std::domain_error("Out of precision");
+            }
+            std::cout << low << " | " << middle << " | " << high << std::endl;
+            auto hSet = hyperbolicSet3;
+            auto builder = hSet.toBuilder();
+            builder.center = hSet.translateFromCoordinates({middle, 0});
+            auto nextSet = builder.build();
+            DVector pt{
+                nextSet.getCenter()[0].mid().rightBound(),
+                nextSet.getCenter()[1].mid().rightBound(), 9
+            };
+            for (int i = 0; i < 19; ++i) {
+                if (!hSet.checkCoveringRelation(pm, nextSet)) {
+                    throw std::logic_error(
+                        "Covering chain failed at iteration: " + std::to_string(i));
+                }
+                hSet = nextSet;
+                nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);
+            }
+            CoordBoxSet i;
+            nextSet.checkCoveringRelation(pm, hyperbolicSet2, i);
+            std::cout << i << "\n\n";
+            if (i.getLeftUnstableBoundary()[0].leftBound() > 0) {
+                low = middle;
+            } else if (i.getRightUnstableBoundary()[0].rightBound() < 0) {
+                high = middle;
+            } else {
+                throw i;
+            }
+        }*/
+
+        auto coveringChainTail = buildCoveringChain(0.601403045654297252, hyperbolicSet3, hyperbolicSet2, pm, dpm);
+        if (coveringChainTail.checkCoveringRelation(pm, hyperbolicSet2)) {
+            std::cout << "Covering chain 3 -> 2 verified.\n";
+        } else {
+            throw std::logic_error("Covering chain 3 -> 2 not found.");
+        }
     }
 }
-
 
 static IMatrix coordinateMatrix(const DVector& eigenvalues, const DMatrix& eigenvectors) {
     IMatrix C(2, 2);
@@ -148,18 +169,15 @@ static void realEigensystem(const DMatrix& A, DVector& eigenvalues, DMatrix& eig
     eigenvectors = vectorsReal;
 }
 
-void buildHyperbolicSets(DMap dvf, CoordinatesBoxSet& hSet1, CoordinatesBoxSet& hSet2, CoordinatesBoxSet& hSet3) {
-    DOdeSolver dSolver(dvf, 8);
-    dSolver.setAbsoluteTolerance(1e-11);
-    dSolver.setRelativeTolerance(1e-11);
-    dSolver.setMaxStep(0.25);
-    hSet1 = buildHyperbolicSet(dSolver, {0.965, 0.027});
-    hSet2 = buildHyperbolicSet(dSolver, {0.973, 0.022});
-    hSet3 = buildHyperbolicSet(dSolver, {0.977, 0.017});
+static IVector embedOnSection(const IVector& u) {
+    return {u[0], u[1], interval(9)};
 }
 
+static IVector projectR2(const IVector& x) {
+    return {x[0], x[1]};
+}
 
-CoordinatesBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A) {
+CoordBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A) {
     const IVector center(dc);
     DVector eigenvalues(2);
     DMatrix eigenvectors(2, 2);
@@ -168,7 +186,7 @@ CoordinatesBoxSet spanHyperbolicSet(const DVector& dc, const DMatrix& A) {
     return {C, center, r, embedOnSection, projectR2};
 }
 
-double calculateUnstableCorrection(const Interval& left, const Interval& right) {
+static double calculateUnstableCorrection(const Interval& left, const Interval& right) {
     double factor;
     constexpr double margin = 1 + 1e-6;
     if (left.rightBound() < 0.0 && right.leftBound() > 0.0) {
@@ -182,7 +200,7 @@ double calculateUnstableCorrection(const Interval& left, const Interval& right) 
 }
 
 
-double calculateStableCorrection(const Interval& box) {
+static double calculateStableCorrection(const Interval& box) {
     constexpr double margin = 1 + 1e-6;
     if (box.leftBound() <= -1.0 || box.rightBound() >= 1.0) {
         return std::max(std::abs(box.leftBound()), std::abs(box.rightBound())) * margin;
@@ -190,43 +208,94 @@ double calculateStableCorrection(const Interval& box) {
     return 1;
 }
 
+CoordBoxSet nextHyperbolicSet(const CoordBoxSet& hSet, DVector& pt, IPoincareMap& pm,
+                              DPoincareMap& dpm) {
+    DMatrix D(3, 3);
+    double rt = 0.0;
+    pt = dpm(pt, D, rt);
+    D = dpm.computeDP(pt, D, rt);
+    DMatrix DP(2, 2);
+    for (int j = 0; j < 2; ++j) {
+        for (int k = 0; k < 2; ++k) {
+            DP[k][j] = D[k][j];
+        }
+    }
+    CoordBoxSet set = spanHyperbolicSet({pt[0], pt[1]}, DP);
+    if (CoordBoxSet img; !hSet.checkCoveringRelation(pm, set, img)) {
+        auto retryBuilder = set.toBuilder();
+        double unstableCorrection = calculateUnstableCorrection(
+            img.getLeftUnstableBoundary()[0], img.getRightUnstableBoundary()[0]);
+        double stableCorrection = calculateStableCorrection(img.getSupportBox()[1]);
+        IMatrix correction{{unstableCorrection, 0}, {0, stableCorrection}};
+        retryBuilder.homeomorphismMatrix = retryBuilder.homeomorphismMatrix * correction;
+        set = retryBuilder.build();
+    }
+    return set;
+}
+
+CoordBoxSet buildCoveringChain(double startUnstableOffset, const CoordBoxSet& startSet,
+                               const CoordBoxSet& targetSet, IPoincareMap pm, DPoincareMap dpm) {
+    auto hSet = startSet;
+    auto builder = hSet.toBuilder();
+    builder.center = hSet.translateFromCoordinates({startUnstableOffset, 0});
+    auto nextSet = builder.build();
+    DVector pt{
+        nextSet.getCenter()[0].mid().rightBound(), nextSet.getCenter()[1].mid().rightBound(), 9
+    };
+    for (int i = 0; i < ITERATIONS_LIMIT && !hSet.checkCoveringRelation(pm, targetSet); ++i) {
+        if (!hSet.checkCoveringRelation(pm, nextSet)) {
+            throw std::logic_error("Covering chain failed at iteration: " + std::to_string(i));
+        }
+        hSet = nextSet;
+        std::cout << hSet << '\n';
+        nextSet = nextHyperbolicSet(hSet, pt, pm, dpm);
+    }
+    return hSet;
+}
+
 static DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section,
                                 double tolerance);
+
 static void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
                                       const interval& coefficient);
 
-CoordinatesBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc) {
+static CoordBoxSet buildHyperbolicSet(DOdeSolver& dSolver, DVector dc) {
+    DCoordinateSection dSection(3, 2, 9);
     DMatrix A(2, 2);
-    // NEWTON
-    {
-        DCoordinateSection dSection(3, 2, 9);
-        A = runNewtonsMethod(dc, dSolver, dSection, 1e-10);
-    }
-
+    A = runNewtonsMethod(dc, dSolver, dSection, 1e-10);
     return spanHyperbolicSet(dc, A);
 }
 
-CoordinatesBoxSet checkPeriodicOrbit(IPoincareMap& pm, const CoordinatesBoxSet& hSet) {
+CoordBoxSet* buildHyperbolicSets(DMap dvf, const DVector* startingPoints, size_t n) {
+    DOdeSolver dSolver(dvf, 8);
+    dSolver.setAbsoluteTolerance(1e-11);
+    dSolver.setRelativeTolerance(1e-11);
+    dSolver.setMaxStep(0.25);
+    auto* hSets = new CoordBoxSet[n];
+    for (size_t i = 0; i < n; ++i) {
+        hSets[i] = buildHyperbolicSet(dSolver, startingPoints[i]);
+    }
+    return hSets;
+}
+
+void checkPeriodicOrbit(IPoincareMap& pm, const CoordBoxSet& hSet) {
     if (!hSet.isHyperbolic()) {
         throw std::logic_error("Given set is not an hSet.");
     }
     IMatrix derivativeCoordinatesBound(2, 2);
-    auto hSetImage = hSet.transform(pm, derivativeCoordinatesBound);
-    bool selfCovering = hSetImage.covers(hSet) != 0;
-    if (!selfCovering) {
+    const auto hSetImage = hSet.transform(pm, derivativeCoordinatesBound);
+    if (!hSetImage.covers(hSet)) {
         throw std::logic_error("Self-covering unsatisfied");
     }
     checkUniformConeCondition(derivativeCoordinatesBound, interval(1.) / 2);
-    return hSetImage;
 }
 
 DMatrix runNewtonsMethod(DVector& pt, DOdeSolver& solver, DCoordinateSection& section,
                          const double tolerance) {
-    constexpr int maxIterations = 10;
     DPoincareMap pm(solver, section, poincare::PlusMinus);
     DMatrix DP(3, 3);
 
-    for (int iteration = 0; iteration < maxIterations; ++iteration) {
+    for (int iteration = 0; iteration < ITERATIONS_LIMIT; ++iteration) {
         DVector onSectionPt(3);
         onSectionPt[0] = pt[0];
         onSectionPt[1] = pt[1];
@@ -280,13 +349,4 @@ void checkUniformConeCondition(const IMatrix& derivativeCoordinatesBound,
     if (firstMinor.leftBound() <= 0. || secondMinor.leftBound() <= 0.) {
         throw std::logic_error("Cone condition unsatisfied");
     }
-}
-
-
-IVector embedOnSection(const IVector& u) {
-    return {u[0], u[1], interval(9)};
-}
-
-IVector projectR2(const IVector& x) {
-    return {x[0], x[1]};
 }

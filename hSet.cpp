@@ -6,29 +6,36 @@
 #include "hSetBuilder.h"
 
 #include <stdexcept>
+#include <ostream>
 
-CoordinatesBoxSet::CoordinatesBoxSet(const IMatrix& homeomorphismMatrix,
-                                     const IMatrix& homeomorphismInverseMatrix,
-                                     const IVector& center, const IVector& supportBox,
-                                     const IVector& leftUnstableBoundary,
-                                     const IVector& rightUnstableBoundary, const Interval& scale,
-                                     const std::function<IVector(IVector)>&
-                                     poincareSectionEmbedding,
-                                     const std::function<IVector(IVector)>&
-                                     poincareSectionEmbeddingInverse)
+std::ostream& operator<<(std::ostream& out, const CoordBoxSet& set) {
+    out << "{\n" << "  center: " << set.getCenter() << '\n' << "  homeomorphism matrix:\n" << set.
+            getHomeomorphismMatrix() << '\n';
+    if (!set.isHyperbolic()) {
+        out << "  support box: " << set.getSupportBox() << '\n' << "  left unstable boundary: " <<
+                set.getLeftUnstableBoundary() << '\n' << "  right unstable boundary: " << set.
+                getRightUnstableBoundary() << '\n';
+    }
+    return out << '}';
+}
+
+CoordBoxSet::CoordBoxSet(const IMatrix& homeomorphismMatrix,
+                         const IMatrix& homeomorphismInverseMatrix, const IVector& center,
+                         const IVector& supportBox, const IVector& leftUnstableBoundary,
+                         const IVector& rightUnstableBoundary, const Interval& scale,
+                         const std::function<IVector(IVector)>& poincareSectionEmbedding,
+                         const std::function<IVector(IVector)>& poincareSectionEmbeddingInverse)
     : homeomorphismMatrix(homeomorphismMatrix),
       homeomorphismInverseMatrix(homeomorphismInverseMatrix), center(center),
       supportBox(supportBox), unstableBoundary{leftUnstableBoundary, rightUnstableBoundary},
       scale(scale), poincareSectionEmbedding(poincareSectionEmbedding),
       poincareSectionEmbeddingInverse(poincareSectionEmbeddingInverse) { }
 
-CoordinatesBoxSet::CoordinatesBoxSet(const IMatrix& homeomorphismMatrix, const IVector& center,
-                                     const IVector& supportBox, const IVector& leftUnstableBoundary,
-                                     const IVector& rightUnstableBoundary, const Interval& scale,
-                                     const std::function<IVector(IVector)>&
-                                     poincareSectionEmbedding,
-                                     const std::function<IVector(IVector)>&
-                                     poincareSectionEmbeddingInverse)
+CoordBoxSet::CoordBoxSet(const IMatrix& homeomorphismMatrix, const IVector& center,
+                         const IVector& supportBox, const IVector& leftUnstableBoundary,
+                         const IVector& rightUnstableBoundary, const Interval& scale,
+                         const std::function<IVector(IVector)>& poincareSectionEmbedding,
+                         const std::function<IVector(IVector)>& poincareSectionEmbeddingInverse)
     : homeomorphismMatrix(homeomorphismMatrix),
       homeomorphismInverseMatrix(matrixAlgorithms::gaussInverseMatrix(homeomorphismMatrix)),
       center(center), supportBox(supportBox),
@@ -36,12 +43,10 @@ CoordinatesBoxSet::CoordinatesBoxSet(const IMatrix& homeomorphismMatrix, const I
       poincareSectionEmbedding(poincareSectionEmbedding),
       poincareSectionEmbeddingInverse(poincareSectionEmbeddingInverse) { }
 
-CoordinatesBoxSet::CoordinatesBoxSet(const IMatrix& homeomorphismMatrix, const IVector& center,
-                                     const Interval& scale,
-                                     const std::function<IVector(IVector)>&
-                                     poincareSectionEmbedding,
-                                     const std::function<IVector(IVector)>&
-                                     poincareSectionEmbeddingInverse)
+CoordBoxSet::CoordBoxSet(const IMatrix& homeomorphismMatrix, const IVector& center,
+                         const Interval& scale,
+                         const std::function<IVector(IVector)>& poincareSectionEmbedding,
+                         const std::function<IVector(IVector)>& poincareSectionEmbeddingInverse)
     : homeomorphismMatrix(homeomorphismMatrix),
       homeomorphismInverseMatrix(matrixAlgorithms::gaussInverseMatrix(homeomorphismMatrix)),
       center(center), supportBox(COORDINATES_BOX),
@@ -53,77 +58,73 @@ static std::function<IVector(IVector)> identity = [](const auto& v) {
     return v;
 };
 
-CoordinatesBoxSet::CoordinatesBoxSet()
-    : homeomorphismMatrix({{1}}),
-      homeomorphismInverseMatrix({{1}}),
-      center({}), supportBox(COORDINATES_BOX),
+CoordBoxSet::CoordBoxSet()
+    : homeomorphismMatrix({{1}}), homeomorphismInverseMatrix({{1}}), center({}),
+      supportBox(COORDINATES_BOX),
       unstableBoundary{LEFT_UNSTABLE_BOUNDARY, RIGHT_UNSTABLE_BOUNDARY}, scale(0),
-      poincareSectionEmbedding(identity),
-      poincareSectionEmbeddingInverse(identity) { }
+      poincareSectionEmbedding(identity), poincareSectionEmbeddingInverse(identity) { }
 
 
-
-const IMatrix& CoordinatesBoxSet::getHomeomorphismMatrix() const {
+const IMatrix& CoordBoxSet::getHomeomorphismMatrix() const {
     return homeomorphismMatrix;
 }
 
-const IMatrix& CoordinatesBoxSet::getHomeomorphismInverseMatrix() const {
+const IMatrix& CoordBoxSet::getHomeomorphismInverseMatrix() const {
     return homeomorphismInverseMatrix;
 }
 
-const IVector& CoordinatesBoxSet::getCenter() const {
+const IVector& CoordBoxSet::getCenter() const {
     return center;
 }
 
-const IVector& CoordinatesBoxSet::getSupportBox() const {
+const IVector& CoordBoxSet::getSupportBox() const {
     return supportBox;
 }
 
-const IVector& CoordinatesBoxSet::getLeftUnstableBoundary() const {
+const IVector& CoordBoxSet::getLeftUnstableBoundary() const {
     return unstableBoundary[0];
 }
 
-const IVector& CoordinatesBoxSet::getRightUnstableBoundary() const {
+const IVector& CoordBoxSet::getRightUnstableBoundary() const {
     return unstableBoundary[1];
 }
 
-const Interval& CoordinatesBoxSet::getScale() const {
+const Interval& CoordBoxSet::getScale() const {
     return scale;
 }
 
 const std::function<IVector(IVector)>&
-CoordinatesBoxSet::getPoincareSectionEmbedding() const {
+CoordBoxSet::getPoincareSectionEmbedding() const {
     return poincareSectionEmbedding;
 }
 
 const std::function<IVector(IVector)>&
-CoordinatesBoxSet::getPoincareSectionEmbeddingInverse() const {
+CoordBoxSet::getPoincareSectionEmbeddingInverse() const {
     return poincareSectionEmbeddingInverse;
 }
 
-IVector CoordinatesBoxSet::translateFromCoordinates(const IVector& point) const {
+IVector CoordBoxSet::translateFromCoordinates(const IVector& point) const {
     return homeomorphismMatrix * scale * point + center;
 }
 
-IVector CoordinatesBoxSet::translateToCoordinates(const IVector& point) const {
+IVector CoordBoxSet::translateToCoordinates(const IVector& point) const {
     return homeomorphismInverseMatrix * (point - center) / scale;
 }
 
-IVector CoordinatesBoxSet::embedOnPoincareSection(const IVector& v) const {
+IVector CoordBoxSet::embedOnPoincareSection(const IVector& v) const {
     return poincareSectionEmbedding(v);
 }
 
-IVector CoordinatesBoxSet::projectFromPoincareSection(const IVector& v) const {
+IVector CoordBoxSet::projectFromPoincareSection(const IVector& v) const {
     return poincareSectionEmbeddingInverse(v);
 }
 
-bool CoordinatesBoxSet::isHyperbolic() const {
+bool CoordBoxSet::isHyperbolic() const {
     return supportBox == COORDINATES_BOX && unstableBoundary[0] == LEFT_UNSTABLE_BOUNDARY &&
            unstableBoundary[1] == RIGHT_UNSTABLE_BOUNDARY;
 }
 
-CoordinatesBoxSet CoordinatesBoxSet::transform(IPoincareMap& pm,
-                                               IMatrix& derivativeCoordinatesBound) const {
+CoordBoxSet CoordBoxSet::transform(IPoincareMap& pm, IMatrix& derivativeCoordinatesBound) const {
     C0HORect2Set centerSet(embedOnPoincareSection(center));
 
     const IVector centerImage = projectFromPoincareSection(pm(centerSet));
@@ -159,12 +160,12 @@ CoordinatesBoxSet CoordinatesBoxSet::transform(IPoincareMap& pm,
     return builder.build();
 }
 
-CoordinatesBoxSet CoordinatesBoxSet::transform(IPoincareMap& pm) const {
+CoordBoxSet CoordBoxSet::transform(IPoincareMap& pm) const {
     IMatrix derivativeCoordinatesBound(2, 2);
     return transform(pm, derivativeCoordinatesBound);
 }
 
-bool CoordinatesBoxSet::covers(const CoordinatesBoxSet& set) {
+bool CoordBoxSet::covers(const CoordBoxSet& set) const {
     auto& rightBoundary = getRightUnstableBoundary()[0];
     auto& setRightBoundary = set.getRightUnstableBoundary()[0];
 
@@ -186,18 +187,22 @@ bool CoordinatesBoxSet::covers(const CoordinatesBoxSet& set) {
     const bool stretchedNormally = isStrictlyLeftOf(leftBoundary, setLeftBoundary) &&
                                    isStrictlyRightOf(rightBoundary, setRightBoundary);
     const bool stretchedAndReversed = isStrictlyLeftOf(rightBoundary, setLeftBoundary) &&
-                                   isStrictlyRightOf(leftBoundary, setRightBoundary);
-
+                                      isStrictlyRightOf(leftBoundary, setRightBoundary);
     return entryAvoided && (stretchedNormally || stretchedAndReversed);
 }
 
-bool CoordinatesBoxSet::checkCoveringRelation(IPoincareMap& pm, const CoordinatesBoxSet& coveredSet, CoordinatesBoxSet& imageInCoveredCoordinates)
-const {
+bool CoordBoxSet::checkCoveringRelation(IPoincareMap& pm, const CoordBoxSet& coveredSet) const {
+    CoordBoxSet _;
+    return checkCoveringRelation(pm, coveredSet, _);
+}
+
+bool CoordBoxSet::checkCoveringRelation(IPoincareMap& pm, const CoordBoxSet& coveredSet,
+                                        CoordBoxSet& imageInCoveredCoordinates) const {
     if (!isHyperbolic() || !coveredSet.isHyperbolic()) {
         throw std::logic_error("Both sets must be hyperbolic in order to check covering relation");
     }
 
-    const CoordinatesBoxSet image = transform(pm);
+    const CoordBoxSet image = transform(pm);
 
     const auto switchCoordinates = [&](const IVector& v) {
         return (coveredSet.getHomeomorphismInverseMatrix() * image.getHomeomorphismMatrix()) * v +
@@ -215,12 +220,18 @@ const {
     imageInCoveredCoordinatesBuilder.rightUnstableBoundary = switchCoordinates(
         image.unstableBoundary[1]);
 
+    if (imageInCoveredCoordinatesBuilder.rightUnstableBoundary[0].rightBound() <
+        imageInCoveredCoordinatesBuilder.leftUnstableBoundary[0].leftBound()) {
+        std::swap(imageInCoveredCoordinatesBuilder.rightUnstableBoundary,
+                  imageInCoveredCoordinatesBuilder.leftUnstableBoundary);
+    }
+
     imageInCoveredCoordinates = imageInCoveredCoordinatesBuilder.build();
 
     return imageInCoveredCoordinates.covers(coveredSet);
 }
 
-CoordinatesBoxSetBuilder CoordinatesBoxSet::toBuilder() const {
+CoordinatesBoxSetBuilder CoordBoxSet::toBuilder() const {
     return {
         .homeomorphismMatrix = homeomorphismMatrix, .center = center, .supportBox = supportBox,
         .leftUnstableBoundary = unstableBoundary[0], .rightUnstableBoundary = unstableBoundary[1],

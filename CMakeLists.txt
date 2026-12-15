@@ -15,6 +15,7 @@ add_executable(SelfCovering
 )
 
 target_link_libraries(SelfCovering PRIVATE capd::capd)
+target_link_libraries(SelfCovering PRIVATE mpfr gmp)
 
 target_compile_options(SelfCovering PRIVATE
         -frounding-math
